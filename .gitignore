@@ -6,3 +6,5 @@ node_modules
 .env.*.local
 workers/*/node_modules
 workers/*/.cloudflare
+workers/*/.dev.vars
+workers/*/.wrangler

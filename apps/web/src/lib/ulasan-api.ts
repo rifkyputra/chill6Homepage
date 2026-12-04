@@ -37,14 +37,14 @@ export function listPosts(before?: number) {
 	);
 }
 
-export function createPost(place: string, body: string) {
+export function createPost(place: string, body: string, token: string) {
 	return call<{ post: Post }>("/posts", {
 		method: "POST",
 		headers: {
 			"Content-Type": "application/json",
 			"X-Chill6-Device": deviceId(),
 		},
-		body: JSON.stringify({ place, body }),
+		body: JSON.stringify({ place, body, token }),
 	});
 }
 

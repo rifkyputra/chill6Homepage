@@ -2,7 +2,7 @@
  * chill6 ulasan API: anonymous place reviews.
  *
  *   GET  /posts?before=<id>   newest visible posts, 20 per page
- *   POST /posts               { place, body } + X-Chill6-Device header
+ *   POST /posts               { place, body, token } + X-Chill6-Device header; token = Turnstile
  *   POST /posts/:id/report    hides a post after REPORTS_TO_HIDE distinct reporters
  *
  * Nothing identifying is stored: device tokens and IPs are kept only as salted hashes.
@@ -11,6 +11,7 @@
 interface Env {
 	DB: D1Database;
 	HASH_SALT: string;
+	TURNSTILE_SECRET: string;
 }
 
 const ALLOWED_ORIGINS = new Set([
@@ -123,7 +124,7 @@ export default {
 				if (!/^[0-9a-f-]{36}$/i.test(device))
 					return fail(400, "Perangkat tidak dikenali. Muat ulang halaman.");
 
-				let input: { place?: unknown; body?: unknown };
+				let input: { place?: unknown; body?: unknown; token?: unknown };
 				try {
 					input = await request.json();
 				} catch {
@@ -137,6 +138,9 @@ export default {
 					return fail(400, `Cerita ${BODY_MIN}–${BODY_MAX} karakter.`);
 				const blocked = blockedContent(`${place} ${body}`);
 				if (blocked) return fail(400, blocked);
+
+				if (!(await humanCheck(env.TURNSTILE_SECRET, input.token, ip)))
+					return fail(403, "Verifikasi gagal. Centang ulang lalu kirim lagi.");
 
 				const ipHash = await hash(env.HASH_SALT, `ip:${ip}`);
 				const now = Date.now();
@@ -207,6 +211,27 @@ function blockedContent(text: string) {
 	)
 		return "Tautan tidak boleh.";
 	return null;
+}
+
+/** Cloudflare Turnstile: the browser's one-time token must verify against our secret. */
+async function humanCheck(secret: string, token: unknown, ip: string) {
+	if (
+		!secret ||
+		typeof token !== "string" ||
+		token.length === 0 ||
+		token.length > 2048
+	)
+		return false;
+	const form = new FormData();
+	form.append("secret", secret);
+	form.append("response", token);
+	form.append("remoteip", ip);
+	const res = await fetch(
+		"https://challenges.cloudflare.com/turnstile/v0/siteverify",
+		{ method: "POST", body: form },
+	);
+	const out = await res.json<{ success: boolean }>();
+	return out.success === true;
 }
 
 async function hash(salt: string, value: string) {

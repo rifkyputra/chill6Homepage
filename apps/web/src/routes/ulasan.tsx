@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { type FormEvent, useEffect, useState } from "react";
 import { RollText } from "@/components/roll-text";
+import { Turnstile } from "@/components/turnstile";
 import {
 	createPost,
 	listPosts,
@@ -134,14 +135,20 @@ function Composer({ onPosted }: { onPosted: (post: Post) => void }) {
 	const [sending, setSending] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const [done, setDone] = useState(false);
+	const [token, setToken] = useState<string | null>(null);
+	const [resetKey, setResetKey] = useState(0);
 
 	async function submit(e: FormEvent) {
 		e.preventDefault();
+		if (!token) {
+			setError("Tunggu verifikasi selesai di bawah, lalu kirim.");
+			return;
+		}
 		setError(null);
 		setDone(false);
 		setSending(true);
 		try {
-			const { post } = await createPost(place, body);
+			const { post } = await createPost(place, body, token);
 			onPosted(post);
 			setPlace("");
 			setBody("");
@@ -150,6 +157,8 @@ function Composer({ onPosted }: { onPosted: (post: Post) => void }) {
 			setError((err as Error).message);
 		} finally {
 			setSending(false);
+			// A Turnstile token works once; fetch a new one for the next submit.
+			setResetKey((k) => k + 1);
 		}
 	}
 
@@ -195,6 +204,7 @@ function Composer({ onPosted }: { onPosted: (post: Post) => void }) {
 				Jangan tulis nomor telepon, e-mail, tautan, atau menyerang orang.
 				Tulisan yang dilaporkan beberapa orang akan disembunyikan.
 			</p>
+			<Turnstile onToken={setToken} resetKey={resetKey} />
 			{error && (
 				<p
 					role="alert"
