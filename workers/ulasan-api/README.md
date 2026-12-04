@@ -7,9 +7,11 @@ Cloudflare Worker + D1 behind `https://api.chill6.space`, used by `/ulasan` on c
 | `GET /posts?before=<id>` | newest visible posts, 20 per page, `next` cursor |
 | `POST /posts` | `{ place, body }` with header `X-Chill6-Device: <uuid>` |
 | `POST /posts/:id/report` | one report per IP; hidden after 3 |
+| `POST /media` | one photo (WebP/JPEG ≤10 MB) or MP4 video (≤95 MB, ≤120 s), already compressed by the browser; returns an id for `POST /posts { media: [...] }` (max 4) |
+| `GET /media/:id` | the file from R2 bucket `chill6-ulasan-media`, only while its post is visible; supports Range |
 
-Rules (in `src/index.ts`): place 2–80 chars, body 10–500, no phone numbers / e-mail / links,
-5 posts per IP per hour, CORS only for chill6.space and localhost:3001.
+Rules (in `src/index.ts`, `src/media.ts`): place 2–80 chars, body 10–2000 (line breaks kept), no phone numbers / e-mail / links,
+5 posts and 30 uploads per IP per hour, real file type and MP4 duration checked server-side, unattached uploads deleted by a daily cron, CORS only for chill6.space and localhost:3001.
 Device tokens and IPs are stored only as salted SHA-256 hashes (`HASH_SALT` Worker secret).
 
 ## Deploy (kyy-acer, cf OAuth profile)

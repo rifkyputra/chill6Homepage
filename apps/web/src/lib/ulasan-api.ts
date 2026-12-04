@@ -1,13 +1,23 @@
 const API = import.meta.env.VITE_ULASAN_API ?? "https://api.chill6.space";
 const DEVICE_KEY = "chill6.device";
 
+export interface MediaItem {
+	id: string;
+	kind: "image" | "video";
+	width: number;
+	height: number;
+}
+
 export interface Post {
 	id: number;
 	handle: string;
 	place: string;
 	body: string;
 	createdAt: number;
+	media: MediaItem[];
 }
+
+export const mediaUrl = (id: string) => `${API}/media/${id}`;
 
 /** Random id kept on this device so the same person keeps the same pseudonym. */
 function deviceId() {
@@ -37,14 +47,49 @@ export function listPosts(before?: number) {
 	);
 }
 
-export function createPost(place: string, body: string, token: string) {
+export function createPost(
+	place: string,
+	body: string,
+	token: string,
+	media: string[],
+) {
 	return call<{ post: Post }>("/posts", {
 		method: "POST",
 		headers: {
 			"Content-Type": "application/json",
 			"X-Chill6-Device": deviceId(),
 		},
-		body: JSON.stringify({ place, body, token }),
+		body: JSON.stringify({ place, body, token, media }),
+	});
+}
+
+/** Uploads one compressed file; XHR so we can show upload progress. */
+export function uploadMedia(
+	file: { blob: Blob; width: number; height: number },
+	onProgress: (fraction: number) => void,
+) {
+	return new Promise<MediaItem>((resolve, reject) => {
+		const xhr = new XMLHttpRequest();
+		xhr.open("POST", `${API}/media`);
+		xhr.setRequestHeader("Content-Type", file.blob.type);
+		xhr.setRequestHeader("X-Chill6-Device", deviceId());
+		xhr.setRequestHeader("X-Media-Width", String(file.width));
+		xhr.setRequestHeader("X-Media-Height", String(file.height));
+		xhr.upload.onprogress = (e) => {
+			if (e.lengthComputable) onProgress(e.loaded / e.total);
+		};
+		xhr.onload = () => {
+			let data: { media?: MediaItem; error?: string } = {};
+			try {
+				data = JSON.parse(xhr.responseText);
+			} catch {}
+			if (xhr.status >= 200 && xhr.status < 300 && data.media)
+				resolve(data.media);
+			else reject(new Error(data.error ?? "Unggahan gagal. Coba lagi."));
+		};
+		xhr.onerror = () =>
+			reject(new Error("Tidak bisa terhubung. Cek koneksi internetmu."));
+		xhr.send(file.blob);
 	});
 }
 

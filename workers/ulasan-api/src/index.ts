@@ -4,12 +4,26 @@
  *   GET  /posts?before=<id>   newest visible posts, 20 per page
  *   POST /posts               { place, body, token } + X-Chill6-Device header; token = Turnstile
  *   POST /posts/:id/report    hides a post after REPORTS_TO_HIDE distinct reporters
+ *   POST /media               one compressed photo/video (see media.ts); POST /posts { media: [ids] }
+ *   GET  /media/:id           the file, while its post is visible
  *
  * Nothing identifying is stored: device tokens and IPs are kept only as salted hashes.
  */
 
+import {
+	attach,
+	deleteOrphans,
+	MAX_MEDIA_PER_POST,
+	type MediaItem,
+	mediaFor,
+	ownsUnattached,
+	serve,
+	upload,
+} from "./media";
+
 interface Env {
 	DB: D1Database;
+	MEDIA: R2Bucket;
 	HASH_SALT: string;
 	TURNSTILE_SECRET: string;
 }
@@ -24,7 +38,7 @@ const REPORTS_TO_HIDE = 3;
 const PLACE_MIN = 2;
 const PLACE_MAX = 80;
 const BODY_MIN = 10;
-const BODY_MAX = 500;
+const BODY_MAX = 2000;
 
 const ADJECTIVES = [
 	"kucing",
@@ -69,6 +83,7 @@ type Post = {
 	place: string;
 	body: string;
 	createdAt: number;
+	media?: MediaItem[];
 };
 
 export default {
@@ -78,7 +93,8 @@ export default {
 			? {
 					"Access-Control-Allow-Origin": origin,
 					"Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-					"Access-Control-Allow-Headers": "Content-Type, X-Chill6-Device",
+					"Access-Control-Allow-Headers":
+						"Content-Type, X-Chill6-Device, X-Media-Width, X-Media-Height",
 					"Access-Control-Max-Age": "86400",
 					Vary: "Origin",
 				}
@@ -116,7 +132,15 @@ export default {
 					.all<Post>();
 				const next =
 					results.length === PAGE_SIZE ? results[results.length - 1].id : null;
-				return json({ posts: results, next });
+				const media = await mediaFor(
+					env,
+					results.map((p) => p.id),
+				);
+				const posts = results.map((p) => ({
+					...p,
+					media: media.get(p.id) ?? [],
+				}));
+				return json({ posts, next });
 			}
 
 			if (url.pathname === "/posts" && request.method === "POST") {
@@ -124,20 +148,34 @@ export default {
 				if (!/^[0-9a-f-]{36}$/i.test(device))
 					return fail(400, "Perangkat tidak dikenali. Muat ulang halaman.");
 
-				let input: { place?: unknown; body?: unknown; token?: unknown };
+				let input: {
+					place?: unknown;
+					body?: unknown;
+					token?: unknown;
+					media?: unknown;
+				};
 				try {
 					input = await request.json();
 				} catch {
 					return fail(400, "Format kiriman tidak valid.");
 				}
 				const place = clean(input.place);
-				const body = clean(input.body);
+				const body = cleanBody(input.body);
 				if (place.length < PLACE_MIN || place.length > PLACE_MAX)
 					return fail(400, `Nama tempat ${PLACE_MIN}–${PLACE_MAX} karakter.`);
 				if (body.length < BODY_MIN || body.length > BODY_MAX)
 					return fail(400, `Cerita ${BODY_MIN}–${BODY_MAX} karakter.`);
 				const blocked = blockedContent(`${place} ${body}`);
 				if (blocked) return fail(400, blocked);
+				const mediaIds = Array.isArray(input.media) ? input.media : [];
+				if (
+					mediaIds.length > MAX_MEDIA_PER_POST ||
+					!mediaIds.every(
+						(id) => typeof id === "string" && /^[0-9a-f-]{36}$/.test(id),
+					) ||
+					new Set(mediaIds).size !== mediaIds.length
+				)
+					return fail(400, `Maksimal ${MAX_MEDIA_PER_POST} lampiran.`);
 
 				if (!(await humanCheck(env.TURNSTILE_SECRET, input.token, ip)))
 					return fail(403, "Verifikasi gagal. Centang ulang lalu kirim lagi.");
@@ -156,6 +194,8 @@ export default {
 					);
 
 				const author = await hash(env.HASH_SALT, `device:${device}`);
+				if (!(await ownsUnattached(env, author, mediaIds as string[])))
+					return fail(400, "Lampiran tidak ditemukan. Unggah ulang.");
 				const handle = handleFor(author);
 				const row = await env.DB.prepare(
 					`INSERT INTO posts (author, handle, place, body, ip_hash, created_at)
@@ -163,11 +203,29 @@ export default {
 				)
 					.bind(author, handle, place, body, ipHash, now)
 					.first<{ id: number }>();
+				const ids = mediaIds as string[];
+				if (row && ids.length > 0) await attach(env, row.id, ids);
+				const media = row
+					? ((await mediaFor(env, [row.id])).get(row.id) ?? [])
+					: [];
 				return json(
-					{ post: { id: row?.id, handle, place, body, createdAt: now } },
+					{ post: { id: row?.id, handle, place, body, createdAt: now, media } },
 					201,
 				);
 			}
+
+			if (url.pathname === "/media" && request.method === "POST") {
+				const device = request.headers.get("X-Chill6-Device") ?? "";
+				if (!/^[0-9a-f-]{36}$/i.test(device))
+					return fail(400, "Perangkat tidak dikenali. Muat ulang halaman.");
+				const author = await hash(env.HASH_SALT, `device:${device}`);
+				const ipHash = await hash(env.HASH_SALT, `ip:${ip}`);
+				return upload(request, env, author, ipHash, json, fail);
+			}
+
+			const file = url.pathname.match(/^\/media\/([0-9a-f-]{36})$/);
+			if (file && (request.method === "GET" || request.method === "HEAD"))
+				return serve(request, env, file[1], fail);
 
 			const report = url.pathname.match(/^\/posts\/(\d+)\/report$/);
 			if (report && request.method === "POST") {
@@ -194,10 +252,25 @@ export default {
 			return fail(500, "Server sedang bermasalah. Coba lagi sebentar.");
 		}
 	},
+
+	async scheduled(_event, env) {
+		await deleteOrphans(env);
+	},
 } satisfies ExportedHandler<Env>;
 
 function clean(value: unknown) {
 	return typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
+}
+
+/** Like clean, but keeps line breaks (at most one empty line in a row). */
+function cleanBody(value: unknown) {
+	if (typeof value !== "string") return "";
+	return value
+		.replace(/\r\n?/g, "\n")
+		.replace(/[^\S\n]+/g, " ")
+		.replace(/ *\n */g, "\n")
+		.replace(/\n{3,}/g, "\n\n")
+		.trim();
 }
 
 /** Keep personal data and spam out: phone numbers, e-mail addresses and links. */

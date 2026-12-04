@@ -1,5 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { type FormEvent, useEffect, useState } from "react";
+import { MediaGrid } from "@/components/media-grid";
+import { type Attachment, MediaPicker } from "@/components/media-picker";
 import { RollText } from "@/components/roll-text";
 import { Turnstile } from "@/components/turnstile";
 import {
@@ -16,7 +18,7 @@ export const Route = createFileRoute("/ulasan")({
 });
 
 const PLACE_MAX = 80;
-const BODY_MAX = 500;
+const BODY_MAX = 2000;
 
 type Feed =
 	| { state: "loading" }
@@ -137,9 +139,22 @@ function Composer({ onPosted }: { onPosted: (post: Post) => void }) {
 	const [done, setDone] = useState(false);
 	const [token, setToken] = useState<string | null>(null);
 	const [resetKey, setResetKey] = useState(0);
+	const [attachments, setAttachments] = useState<Attachment[]>([]);
+	const pending = attachments.some(
+		(a) => a.state === "compressing" || a.state === "uploading",
+	);
+	const failed = attachments.some((a) => a.state === "error");
 
 	async function submit(e: FormEvent) {
 		e.preventDefault();
+		if (pending) {
+			setError("Tunggu lampiran selesai diunggah.");
+			return;
+		}
+		if (failed) {
+			setError("Hapus lampiran yang gagal dulu.");
+			return;
+		}
 		if (!token) {
 			setError("Tunggu verifikasi selesai di bawah, lalu kirim.");
 			return;
@@ -148,10 +163,12 @@ function Composer({ onPosted }: { onPosted: (post: Post) => void }) {
 		setDone(false);
 		setSending(true);
 		try {
-			const { post } = await createPost(place, body, token);
+			const ids = attachments.flatMap((a) => (a.media ? [a.media.id] : []));
+			const { post } = await createPost(place, body, token, ids);
 			onPosted(post);
 			setPlace("");
 			setBody("");
+			setAttachments([]);
 			setDone(true);
 		} catch (err) {
 			setError((err as Error).message);
@@ -200,6 +217,11 @@ function Composer({ onPosted }: { onPosted: (post: Post) => void }) {
 					className={`${field} resize-y`}
 				/>
 			</label>
+			<MediaPicker
+				items={attachments}
+				update={setAttachments}
+				disabled={sending}
+			/>
 			<p className="text-ink-500 text-xs leading-relaxed">
 				Jangan tulis nomor telepon, e-mail, tautan, atau menyerang orang.
 				Tulisan yang dilaporkan beberapa orang akan disembunyikan.
@@ -218,10 +240,16 @@ function Composer({ onPosted }: { onPosted: (post: Post) => void }) {
 			)}
 			<button
 				type="submit"
-				disabled={sending}
+				disabled={sending || pending}
 				className="inline-flex h-10 w-fit items-center rounded-control bg-sun px-4 font-semibold text-ink-950 text-sm disabled:opacity-60"
 			>
-				<RollText>{sending ? "Mengirim…" : "Kirim ulasan"}</RollText>
+				<RollText>
+					{sending
+						? "Mengirim…"
+						: pending
+							? "Menyiapkan lampiran…"
+							: "Kirim ulasan"}
+				</RollText>
 			</button>
 		</form>
 	);
@@ -242,7 +270,7 @@ function PostItem({ post }: { post: Post }) {
 	return (
 		<li className="rounded-card bg-ink-800 p-4">
 			<div className="flex flex-wrap items-center gap-2 font-mono text-ink-500 text-xs">
-				<span className="rounded-full bg-paper px-2 py-0.5 font-sans font-semibold text-ink-950">
+				<span className="rounded-full bg-paper px-2 py-0.5 font-sans font-semibold text-ink-950 [overflow-wrap:anywhere]">
 					{post.place}
 				</span>
 				<span>{post.handle}</span>
@@ -251,9 +279,10 @@ function PostItem({ post }: { post: Post }) {
 					{timeAgo(post.createdAt)}
 				</time>
 			</div>
-			<p className="mt-2 whitespace-pre-line text-[15px] leading-relaxed">
+			<p className="mt-2 whitespace-pre-line text-[15px] leading-relaxed [overflow-wrap:anywhere]">
 				{post.body}
 			</p>
+			<MediaGrid media={post.media ?? []} />
 			<button
 				type="button"
 				onClick={report}
