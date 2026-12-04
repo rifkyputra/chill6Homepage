@@ -15,6 +15,48 @@ export interface Post {
 	body: string;
 	createdAt: number;
 	media: MediaItem[];
+	tags: string[];
+	reactions: Reactions;
+}
+
+export const REACTIONS = [
+	{ kind: "setuju", emoji: "👍", label: "Setuju" },
+	{ kind: "suka", emoji: "❤️", label: "Suka" },
+	{ kind: "lucu", emoji: "😂", label: "Lucu" },
+	{ kind: "wah", emoji: "😮", label: "Wah" },
+	{ kind: "sedih", emoji: "😢", label: "Sedih" },
+	{ kind: "kesal", emoji: "😡", label: "Kesal" },
+	{ kind: "mantap", emoji: "🔥", label: "Mantap" },
+] as const;
+export type ReactionKind = (typeof REACTIONS)[number]["kind"];
+export interface Reactions {
+	counts: Partial<Record<ReactionKind, number>>;
+	mine: ReactionKind[];
+}
+
+export const MAX_TAGS = 6;
+export const SUGGESTED_TAGS = [
+	"kuliner",
+	"kafe",
+	"transportasi",
+	"taman",
+	"belanja",
+	"hiburan",
+	"kesehatan",
+	"layanan publik",
+	"kerja",
+	"lainnya",
+];
+
+/** Same rules as the server: lowercase, letters/digits/space/dash, 2–24 chars. */
+export function normaliseTag(raw: string) {
+	const tag = raw
+		.toLowerCase()
+		.replace(/^#+/, "")
+		.replace(/[^\p{L}\p{N} -]/gu, "")
+		.replace(/\s+/g, " ")
+		.trim();
+	return tag.length >= 2 && tag.length <= 24 ? tag : null;
 }
 
 export const mediaUrl = (id: string) => `${API}/media/${id}`;
@@ -45,6 +87,7 @@ export interface Filters {
 	q: string;
 	media: "" | "any" | "photo" | "video";
 	since: "" | "1d" | "7d" | "30d";
+	tag: string;
 }
 
 export function listPosts(filters: Filters, before?: number) {
@@ -52,10 +95,12 @@ export function listPosts(filters: Filters, before?: number) {
 	if (filters.q.trim()) params.set("q", filters.q.trim());
 	if (filters.media) params.set("media", filters.media);
 	if (filters.since) params.set("since", filters.since);
+	if (filters.tag) params.set("tag", filters.tag);
 	if (before) params.set("before", String(before));
 	const query = params.toString();
 	return call<{ posts: Post[]; next: number | null }>(
 		`/posts${query ? `?${query}` : ""}`,
+		{ headers: { "X-Chill6-Device": deviceId() } },
 	);
 }
 
@@ -64,6 +109,7 @@ export function createPost(
 	body: string,
 	token: string,
 	media: string[],
+	tags: string[],
 ) {
 	return call<{ post: Post }>("/posts", {
 		method: "POST",
@@ -71,7 +117,7 @@ export function createPost(
 			"Content-Type": "application/json",
 			"X-Chill6-Device": deviceId(),
 		},
-		body: JSON.stringify({ place, body, token, media }),
+		body: JSON.stringify({ place, body, token, media, tags }),
 	});
 }
 
@@ -103,6 +149,23 @@ export function uploadMedia(
 			reject(new Error("Tidak bisa terhubung. Cek koneksi internetmu."));
 		xhr.send(file.blob);
 	});
+}
+
+export function reactTo(id: number, kind: ReactionKind) {
+	return call<{ reactions: Reactions }>(`/posts/${id}/reactions`, {
+		method: "POST",
+		headers: {
+			"Content-Type": "application/json",
+			"X-Chill6-Device": deviceId(),
+		},
+		body: JSON.stringify({ kind }),
+	});
+}
+
+export function popularTags(prefix = "") {
+	return call<{ tags: { tag: string; n: number }[] }>(
+		`/tags${prefix ? `?q=${encodeURIComponent(prefix)}` : ""}`,
+	);
 }
 
 export function reportPost(id: number) {

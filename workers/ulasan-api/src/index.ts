@@ -6,6 +6,8 @@
  *   POST /posts/:id/report    hides a post after REPORTS_TO_HIDE distinct reporters
  *   POST /media               one compressed photo/video (see media.ts); POST /posts { media: [ids] }
  *   GET  /media/:id           the file, while its post is visible
+ *   POST /posts/:id/reactions { kind } toggles this device's reaction; GET /tags?q= popular tags
+ *   POST /posts also takes { tags: [...] } (free text, max 6); GET /posts also filters by &tag=
  *
  * Nothing identifying is stored: device tokens and IPs are kept only as salted hashes.
  */
@@ -20,6 +22,15 @@ import {
 	serve,
 	upload,
 } from "./media";
+import {
+	checkTags,
+	popularTags,
+	type ReactionSummary,
+	reactionsFor,
+	saveTags,
+	tagsFor,
+	toggleReaction,
+} from "./social";
 
 interface Env {
 	DB: D1Database;
@@ -84,6 +95,8 @@ type Post = {
 	body: string;
 	createdAt: number;
 	media?: MediaItem[];
+	tags?: string[];
+	reactions?: ReactionSummary;
 };
 
 export default {
@@ -151,6 +164,14 @@ export default {
 					args.push(kind === "photo" ? "image" : "video");
 				}
 
+				const tag = url.searchParams.get("tag");
+				if (tag) {
+					where.push(
+						"EXISTS (SELECT 1 FROM post_tags t WHERE t.post_id = posts.id AND t.tag = ?)",
+					);
+					args.push(tag.toLowerCase().trim());
+				}
+
 				// since: 1d | 7d | 30d
 				const days = { "1d": 1, "7d": 7, "30d": 30 }[
 					url.searchParams.get("since") ?? ""
@@ -168,13 +189,18 @@ export default {
 					.all<Post>();
 				const next =
 					results.length === PAGE_SIZE ? results[results.length - 1].id : null;
-				const media = await mediaFor(
-					env,
-					results.map((p) => p.id),
-				);
+				const ids = results.map((p) => p.id);
+				const viewer = await viewerOf(request, env);
+				const [media, tags, reactions] = await Promise.all([
+					mediaFor(env, ids),
+					tagsFor(env.DB, ids),
+					reactionsFor(env.DB, ids, viewer),
+				]);
 				const posts = results.map((p) => ({
 					...p,
 					media: media.get(p.id) ?? [],
+					tags: tags.get(p.id) ?? [],
+					reactions: reactions.get(p.id),
 				}));
 				return json({ posts, next });
 			}
@@ -189,6 +215,7 @@ export default {
 					body?: unknown;
 					token?: unknown;
 					media?: unknown;
+					tags?: unknown;
 				};
 				try {
 					input = await request.json();
@@ -203,6 +230,8 @@ export default {
 					return fail(400, `Cerita ${BODY_MIN}–${BODY_MAX} karakter.`);
 				const blocked = blockedContent(`${place} ${body}`);
 				if (blocked) return fail(400, blocked);
+				const checked = checkTags(input.tags);
+				if ("error" in checked) return fail(400, checked.error);
 				const mediaIds = Array.isArray(input.media) ? input.media : [];
 				if (
 					mediaIds.length > MAX_MEDIA_PER_POST ||
@@ -241,11 +270,24 @@ export default {
 					.first<{ id: number }>();
 				const ids = mediaIds as string[];
 				if (row && ids.length > 0) await attach(env, row.id, ids);
+				if (row && checked.tags.length > 0)
+					await saveTags(env.DB, row.id, checked.tags);
 				const media = row
 					? ((await mediaFor(env, [row.id])).get(row.id) ?? [])
 					: [];
 				return json(
-					{ post: { id: row?.id, handle, place, body, createdAt: now, media } },
+					{
+						post: {
+							id: row?.id,
+							handle,
+							place,
+							body,
+							createdAt: now,
+							media,
+							tags: checked.tags,
+							reactions: { counts: {}, mine: [] },
+						},
+					},
 					201,
 				);
 			}
@@ -262,6 +304,34 @@ export default {
 			const file = url.pathname.match(/^\/media\/([0-9a-f-]{36})$/);
 			if (file && (request.method === "GET" || request.method === "HEAD"))
 				return serve(request, env, file[1], fail);
+
+			const react = url.pathname.match(/^\/posts\/(\d+)\/reactions$/);
+			if (react && request.method === "POST") {
+				const author = await viewerOf(request, env);
+				if (!author)
+					return fail(400, "Perangkat tidak dikenali. Muat ulang halaman.");
+				let input: { kind?: unknown };
+				try {
+					input = await request.json();
+				} catch {
+					return fail(400, "Format kiriman tidak valid.");
+				}
+				const result = await toggleReaction(
+					env.DB,
+					Number(react[1]),
+					String(input.kind ?? ""),
+					author,
+					await hash(env.HASH_SALT, `ip:${ip}`),
+				);
+				return "error" in result
+					? fail(result.status, result.error)
+					: json({ reactions: result });
+			}
+
+			if (url.pathname === "/tags" && request.method === "GET")
+				return json({
+					tags: await popularTags(env.DB, url.searchParams.get("q") ?? ""),
+				});
 
 			const report = url.pathname.match(/^\/posts\/(\d+)\/report$/);
 			if (report && request.method === "POST") {
@@ -293,6 +363,14 @@ export default {
 		await deleteOrphans(env);
 	},
 } satisfies ExportedHandler<Env>;
+
+/** The device hash of whoever is asking, if they sent a valid device id. */
+async function viewerOf(request: Request, env: Env) {
+	const device = request.headers.get("X-Chill6-Device") ?? "";
+	return /^[0-9a-f-]{36}$/i.test(device)
+		? hash(env.HASH_SALT, `device:${device}`)
+		: null;
+}
 
 function clean(value: unknown) {
 	return typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
