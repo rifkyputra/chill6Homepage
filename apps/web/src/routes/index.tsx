@@ -1,201 +1,286 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import {
-	Camera,
-	Clock,
-	Coffee,
-	Crown,
-	Gamepad2,
-	MapPin,
-	Smartphone,
-	Star,
-	Zap,
-} from "lucide-react";
-import { Button } from "@/components/ui/button";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "@/components/ui/card";
+import { useState } from "react";
+import { type Highlight, HighlightRail } from "@/components/highlight-rail";
+import { ProductCard } from "@/components/product-card";
+import { RollText } from "@/components/roll-text";
+import { CATALOG, STORIES, STORIES_URL } from "@/lib/catalog";
 
 export const Route = createFileRoute("/")({
-	component: HomeComponent,
+	component: Home,
 });
 
-const services = [
+const HIGHLIGHTS: Highlight[] = [
 	{
-		icon: <Gamepad2 className="h-8 w-8" />,
-		title: "Gaming Zone",
-		description: "Rental PS4 & Main Roblox",
-		items: ["Rental PS4", "Main Roblox", "Isi Robux"],
+		tag: "Top-up",
+		title: "Netflix",
+		meta: "Rp 55.000/bulan",
+		href: "/topup",
+		bg: "var(--color-sun)",
+		fg: "var(--color-ink-950)",
 	},
 	{
-		icon: <Crown className="h-8 w-8" />,
-		title: "Aplikasi Premium",
-		description: "Akses aplikasi favorit",
-		items: ["Netflix", "Prime Video", "Canva Premium", "Spotify"],
+		tag: "Cerita",
+		title: "Kembalian",
+		meta: "Meja kasir · 5 akhir",
+		href: `${STORIES_URL}kembalian/`,
+		bg: "var(--color-coral)",
+		fg: "var(--color-ink-950)",
 	},
 	{
-		icon: <Camera className="h-8 w-8" />,
-		title: "Foto & Video",
-		description: "Layanan fotografi profesional",
-		items: ["Studio Foto", "PhotoBox", "Dokumentasi Event"],
+		tag: "Game",
+		title: "Refleks",
+		meta: "Uji kecepatan tanganmu",
+		href: "/games",
+		bg: "var(--color-volt)",
+		fg: "var(--color-paper)",
 	},
 	{
-		icon: <Coffee className="h-8 w-8" />,
-		title: "Minuman & Cemilan",
-		description: "Minuman segar dan makanan ringan",
-		items: ["Matcha Premium", "Kopi & Teh", "Snack Ringan"],
+		tag: "Top-up",
+		title: "Spotify",
+		meta: "Rp 50.000/bulan",
+		href: "/topup",
+		bg: "var(--color-paper)",
+		fg: "var(--color-ink-950)",
 	},
 	{
-		icon: <Smartphone className="h-8 w-8" />,
-		title: "Layanan Digital",
-		description: "Pembayaran digital terlengkap",
-		items: [
-			"Pulsa & Paket Data",
-			"Isi Saldo E-money",
-			"Token Listrik PLN",
-			"Bayar Tagihan",
-		],
+		tag: "Cerita",
+		title: "Narik Malam",
+		meta: "Aplikasi driver · 5 akhir",
+		href: `${STORIES_URL}narik-malam/`,
+		bg: "var(--color-ink-800)",
+		fg: "var(--color-paper)",
 	},
 	{
-		icon: <Zap className="h-8 w-8" />,
-		title: "Transaksi Cepat",
-		description: "Layanan praktis sehari-hari",
-		items: [
-			"Tarik Tunai Dana",
-			"Isi Saldo GoPay",
-			"Isi Saldo Flazz",
-			"Bayar PBB",
-		],
+		tag: "Top-up",
+		title: "Token PLN",
+		meta: "Nominal + Rp 2.500",
+		href: "/topup",
+		bg: "var(--color-sun)",
+		fg: "var(--color-ink-950)",
+	},
+	{
+		tag: "Cerita",
+		title: "Nomor Tak Dikenal",
+		meta: "Chat · 4 akhir",
+		href: `${STORIES_URL}nomor-tak-dikenal/`,
+		bg: "var(--color-coral)",
+		fg: "var(--color-ink-950)",
 	},
 ];
 
-function HomeComponent() {
+const ROOMS = ["Top-up", "Cerita", "Games", "Ulasan"] as const;
+type Room = (typeof ROOMS)[number];
+
+function Home() {
+	const [room, setRoom] = useState<Room>("Top-up");
+
 	return (
-		<div className="min-h-[calc(100vh-80px)]">
-			{/* Hero Section */}
-			<section className="relative bg-gradient-to-br from-blue-600 via-purple-600 to-pink-600 text-white">
-				<div className="absolute inset-0 bg-black/20" />
-				<div className="container relative mx-auto px-4 py-20 text-center">
-					<div className="mx-auto max-w-4xl">
-						<h1 className="mb-6 bg-gradient-to-r from-white to-blue-200 bg-clip-text font-bold text-5xl text-transparent md:text-7xl">
-							Chill6 Space
-						</h1>
-						<p className="mb-8 text-blue-100 text-xl md:text-2xl">
-							Pusat Hiburan Digital & Gaming Terlengkap
-						</p>
-						<div className="mb-12 flex flex-wrap justify-center gap-4">
-							<div className="flex items-center gap-2 rounded-full bg-white/10 px-4 py-2 backdrop-blur-sm">
-								<Star className="h-5 w-5 text-yellow-400" />
-								<span>Kualitas Premium</span>
-							</div>
-							<div className="flex items-center gap-2 rounded-full bg-white/10 px-4 py-2 backdrop-blur-sm">
-								<Clock className="h-5 w-5 text-green-400" />
-								<span>Tersedia 24/7</span>
-							</div>
-							<div className="flex items-center gap-2 rounded-full bg-white/10 px-4 py-2 backdrop-blur-sm">
-								<MapPin className="h-5 w-5 text-red-400" />
-								<span>Layanan Lokal</span>
-							</div>
-						</div>
-						<div className="flex flex-col justify-center gap-4 sm:flex-row">
-							<Button
-								size="lg"
-								className="bg-white font-semibold text-blue-600 hover:bg-blue-50"
-							>
-								Lihat Layanan
-							</Button>
-							<Button
-								size="lg"
-								variant="outline"
-								className="border-white text-white hover:bg-white/10"
-							>
-								Hubungi Kami
-							</Button>
-						</div>
-					</div>
-				</div>
-			</section>
-
-			{/* Services Grid Section */}
-			<section className="bg-gradient-to-b from-gray-50 to-white py-20 dark:from-gray-900 dark:to-gray-800">
-				<div className="container mx-auto px-4">
-					<div className="mb-16 text-center">
-						<h2 className="mb-4 bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text font-bold text-4xl text-transparent">
-							Layanan Kami
-						</h2>
-						<p className="mx-auto max-w-2xl text-gray-600 text-lg dark:text-gray-300">
-							Dari gaming dan hiburan hingga layanan digital dan fotografi -
-							kami punya semua yang Kamu butuhkan untuk hiburan dan kemudahan
-							sehari-hari.
-						</p>
-					</div>
-
-					<div className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-3">
-						{services.map((service, index) => (
-							<Card
-								key={index}
-								className="group border-0 bg-white shadow-lg transition-all duration-300 hover:scale-105 hover:shadow-2xl dark:bg-gray-800"
-							>
-								<CardHeader className="pb-2 text-center">
-									<div className="mx-auto mb-4 w-fit rounded-full bg-gradient-to-r from-blue-500 to-purple-600 p-3 text-white transition-transform duration-300 group-hover:scale-110">
-										{service.icon}
-									</div>
-									<CardTitle className="font-bold text-gray-800 text-xl dark:text-white">
-										{service.title}
-									</CardTitle>
-									<CardDescription className="text-gray-600 dark:text-gray-300">
-										{service.description}
-									</CardDescription>
-								</CardHeader>
-								<CardContent>
-									<ul className="space-y-2">
-										{service.items.map((item, itemIndex) => (
-											<li
-												key={itemIndex}
-												className="flex items-center gap-2 text-gray-700 text-sm dark:text-gray-300"
-											>
-												<div className="h-2 w-2 rounded-full bg-gradient-to-r from-blue-500 to-purple-600" />
-												{item}
-											</li>
-										))}
-									</ul>
-								</CardContent>
-							</Card>
-						))}
-					</div>
-				</div>
-			</section>
-
-			{/* Call to Action Section */}
-			<section className="bg-gradient-to-r from-blue-600 to-purple-600 py-20 text-white">
-				<div className="container mx-auto px-4 text-center">
-					<h2 className="mb-6 font-bold text-3xl md:text-4xl">
-						Siap Rasakan Pengalaman Terbaik?
-					</h2>
-					<p className="mx-auto mb-8 max-w-2xl text-blue-100 text-xl">
-						Datang ke Chill6 Space dan nikmati hiburan premium, gaming seru, dan
-						layanan digital terlengkap semua ada di sini.
+		<div className="mx-auto max-w-6xl px-3">
+			<section className="grid items-end gap-6 px-3 pt-16 pb-4 md:grid-cols-[1fr_auto]">
+				<div>
+					<h1 className="font-black text-[clamp(72px,16vw,168px)] leading-[0.82] tracking-[-0.075em]">
+						chill6
+					</h1>
+					<p className="mt-2 font-black text-[clamp(28px,6vw,60px)] text-ink-500 leading-[0.9] tracking-[-0.05em]">
+						isi ulang, lalu main.
 					</p>
-					<div className="flex flex-col justify-center gap-4 sm:flex-row">
-						<Button
-							size="lg"
-							className="bg-white font-semibold text-blue-600 hover:bg-blue-50"
-						>
-							Kunjungi Sekarang
-						</Button>
-						<Button
-							size="lg"
-							variant="outline"
-							className="border-white text-white hover:bg-white/10"
-						>
-							Lihat Lokasi
-						</Button>
-					</div>
 				</div>
+				<div className="max-w-[32ch]">
+					<p className="font-mono text-ink-500 text-xs">
+						( buka terus · tanpa akun )
+					</p>
+					<p className="mt-2 text-ink-500 text-sm leading-relaxed">
+						Aplikasi premium dan top-up lewat WhatsApp, cerita yang kamu pilih
+						jalannya, mini games, dan ulasan tempat tanpa nama.
+					</p>
+				</div>
+			</section>
+
+			<HighlightRail items={HIGHLIGHTS} />
+
+			<section className="mt-10 rounded-panel bg-ink-900 p-6">
+				<SectionHead
+					title="Baru di chill6"
+					label="( diperbarui tiap minggu )"
+				/>
+				<div className="grid grid-cols-[repeat(auto-fit,minmax(140px,1fr))] gap-2">
+					<NewCard
+						kind="Cerita baru"
+						title="Nomor Tak Dikenal"
+						category="Cerita"
+						href={`${STORIES_URL}nomor-tak-dikenal/`}
+					/>
+					<NewCard
+						kind="Game baru"
+						title="Refleks"
+						category="Games"
+						href="/games"
+					/>
+					<NewCard
+						kind="Produk"
+						title="Canva Pro"
+						category="Top-up"
+						href="/topup"
+					/>
+					<NewCard
+						kind="Segera"
+						title="Ulasan tempat"
+						category="Ulasan"
+						href="/ulasan"
+					/>
+				</div>
+			</section>
+
+			<section className="mt-3 rounded-panel bg-ink-900 p-6">
+				<SectionHead title="Ruang" label="( 04 )" />
+				<fieldset className="no-scrollbar mb-4 flex min-w-0 gap-1 overflow-x-auto">
+					<legend className="sr-only">Pilih ruang</legend>
+					{ROOMS.map((r) => (
+						<button
+							key={r}
+							type="button"
+							aria-pressed={room === r}
+							onClick={() => setRoom(r)}
+							className="inline-flex h-9 shrink-0 items-center rounded-control bg-ink-800 px-3.5 font-semibold text-sm aria-pressed:bg-paper aria-pressed:text-ink-950"
+						>
+							<RollText>{r}</RollText>
+						</button>
+					))}
+				</fieldset>
+				<RoomPane room={room} />
 			</section>
 		</div>
+	);
+}
+
+function SectionHead({ title, label }: { title: string; label: string }) {
+	return (
+		<div className="mb-4 flex flex-wrap items-baseline justify-between gap-3">
+			<h2 className="font-extrabold text-3xl tracking-[-0.045em]">{title}</h2>
+			<span className="font-mono text-ink-500 text-xs">{label}</span>
+		</div>
+	);
+}
+
+function NewCard({
+	kind,
+	title,
+	category,
+	href,
+}: {
+	kind: string;
+	title: string;
+	category: string;
+	href: string;
+}) {
+	const body = (
+		<>
+			<span className="font-mono text-sun text-xs">{kind}</span>
+			<span>
+				<span className="block font-semibold tracking-[-0.02em]">{title}</span>
+				<span className="text-ink-500 text-sm">{category}</span>
+			</span>
+		</>
+	);
+	const cls =
+		"flex flex-col justify-between gap-8 rounded-card bg-ink-800 p-3 transition-colors hover:bg-ink-700";
+	return href.startsWith("/") ? (
+		<Link to={href} className={cls}>
+			{body}
+		</Link>
+	) : (
+		<a href={href} className={cls}>
+			{body}
+		</a>
+	);
+}
+
+function RoomPane({ room }: { room: Room }) {
+	if (room === "Top-up") {
+		const featured = CATALOG.flatMap((c) => c.products)
+			.filter((p) => p.availability === "available")
+			.slice(0, 4);
+		return (
+			<div>
+				<div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-2">
+					{featured.map((p) => (
+						<ProductCard key={p.id} product={p} />
+					))}
+				</div>
+				<MoreLink to="/topup">Lihat semua top-up</MoreLink>
+			</div>
+		);
+	}
+	if (room === "Cerita") {
+		return (
+			<div>
+				<div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-2">
+					{STORIES.map((s) => (
+						<a
+							key={s.slug}
+							href={`${STORIES_URL}${s.slug}/`}
+							className="flex flex-col justify-between gap-8 rounded-card bg-ink-800 p-4 transition-colors hover:bg-ink-700"
+						>
+							<span className="h-1 w-8 rounded-full bg-coral" />
+							<span>
+								<span className="block font-semibold text-lg tracking-[-0.02em]">
+									{s.title}
+								</span>
+								<span className="font-mono text-ink-500 text-xs">{s.meta}</span>
+							</span>
+						</a>
+					))}
+				</div>
+				<a
+					href={STORIES_URL}
+					className="mt-4 inline-block font-mono text-sun text-xs"
+				>
+					Buka story.chill6.space →
+				</a>
+			</div>
+		);
+	}
+	if (room === "Games") {
+		return (
+			<div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-2">
+				<Link
+					to="/games"
+					className="flex flex-col justify-between gap-8 rounded-card bg-volt p-4 text-paper"
+				>
+					<span className="font-mono text-xs">main sekarang</span>
+					<span className="font-extrabold text-2xl tracking-[-0.04em]">
+						Refleks
+					</span>
+				</Link>
+				<div className="flex flex-col justify-between gap-8 rounded-card bg-ink-800 p-4 text-ink-500">
+					<span className="font-mono text-xs">segera</span>
+					<span className="font-semibold">Game berikutnya</span>
+				</div>
+			</div>
+		);
+	}
+	return (
+		<div className="rounded-card bg-ink-800 p-4">
+			<p className="font-semibold">Ulasan tempat sedang disiapkan.</p>
+			<p className="mt-1 text-ink-500 text-sm">
+				Nanti kamu bisa menulis pengalamanmu di suatu tempat tanpa nama, seperti
+				timeline.
+			</p>
+			<MoreLink to="/ulasan">Lihat rencananya</MoreLink>
+		</div>
+	);
+}
+
+function MoreLink({
+	to,
+	children,
+}: {
+	to: "/topup" | "/ulasan";
+	children: string;
+}) {
+	return (
+		<Link to={to} className="mt-4 inline-block font-mono text-sun text-xs">
+			{children} →
+		</Link>
 	);
 }
