@@ -88,6 +88,7 @@ export interface Filters {
 	media: "" | "any" | "photo" | "video";
 	since: "" | "1d" | "7d" | "30d";
 	tags: string[];
+	sort: "new" | "old" | "top";
 }
 
 export function listPosts(filters: Filters, before?: number) {
@@ -96,7 +97,8 @@ export function listPosts(filters: Filters, before?: number) {
 	if (filters.media) params.set("media", filters.media);
 	if (filters.since) params.set("since", filters.since);
 	for (const tag of filters.tags) params.append("tag", tag);
-	if (before) params.set("before", String(before));
+	if (filters.sort !== "new") params.set("sort", filters.sort);
+	if (before) params.set("cursor", String(before));
 	const query = params.toString();
 	return call<{ posts: Post[]; next: number | null }>(
 		`/posts${query ? `?${query}` : ""}`,

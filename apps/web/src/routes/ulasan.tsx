@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { MapPin, PenLine, Search } from "lucide-react";
 import {
 	type FormEvent,
 	useCallback,
@@ -35,7 +36,19 @@ type Feed =
 	| { state: "error"; message: string }
 	| { state: "ready"; posts: Post[]; next: number | null; more: boolean };
 
-const NO_FILTERS: Filters = { q: "", media: "", since: "", tags: [] };
+const NO_FILTERS: Filters = {
+	q: "",
+	media: "",
+	since: "",
+	tags: [],
+	sort: "new",
+};
+
+const SORT_OPTIONS: { value: Filters["sort"]; label: string }[] = [
+	{ value: "new", label: "Terbaru" },
+	{ value: "old", label: "Terlama" },
+	{ value: "top", label: "Reaksi terbanyak" },
+];
 
 const MEDIA_OPTIONS: { value: Filters["media"]; label: string }[] = [
 	{ value: "", label: "Semua" },
@@ -159,7 +172,7 @@ function Ulasan() {
 					aria-label="Timeline ulasan"
 				>
 					<div className="mb-4 flex flex-col gap-3">
-						<label className="relative block">
+						<label className="group relative block">
 							<span className="sr-only">Cari ulasan</span>
 							<input
 								type="search"
@@ -169,15 +182,17 @@ function Ulasan() {
 								placeholder="Cari tempat atau cerita…"
 								className="h-11 w-full rounded-control bg-ink-800 pr-3 pl-10 text-base placeholder:text-ink-500"
 							/>
-							<svg
+							<Search
 								aria-hidden="true"
-								viewBox="0 0 24 24"
-								className="-translate-y-1/2 pointer-events-none absolute top-1/2 left-3 h-5 w-5 fill-none stroke-2 stroke-ink-500"
-							>
-								<circle cx="11" cy="11" r="7" />
-								<path d="m20 20-3.5-3.5" />
-							</svg>
+								className="-translate-y-1/2 pointer-events-none absolute top-1/2 left-3 h-5 w-5 text-ink-500 transition-colors group-focus-within:text-sun"
+							/>
 						</label>
+						<Chips
+							label="Urutkan"
+							options={SORT_OPTIONS}
+							value={filters.sort}
+							onChange={(sort) => setFilters((f) => ({ ...f, sort }))}
+						/>
 						<div className="flex flex-wrap items-center gap-x-4 gap-y-2">
 							<Chips
 								label="Media"
@@ -224,7 +239,7 @@ function Ulasan() {
 										type="button"
 										onClick={() => {
 											setQuery("");
-											setFilters(NO_FILTERS);
+											setFilters((f) => ({ ...NO_FILTERS, sort: f.sort }));
 										}}
 										className="mt-3 inline-flex h-9 items-center rounded-control bg-paper px-3.5 font-semibold text-ink-950 text-sm"
 									>
@@ -323,19 +338,27 @@ function Chips<T extends string>({
 	onChange: (value: T) => void;
 }) {
 	return (
-		<fieldset className="flex min-w-0 flex-wrap items-center gap-1">
+		<fieldset className="flex min-w-0 max-w-full items-center gap-1">
 			<legend className="sr-only">{label}</legend>
-			{options.map((o) => (
-				<button
-					key={o.value || "all"}
-					type="button"
-					aria-pressed={value === o.value}
-					onClick={() => onChange(o.value)}
-					className="inline-flex h-8 items-center rounded-full bg-ink-800 px-3 font-semibold text-xs aria-pressed:bg-paper aria-pressed:text-ink-950"
-				>
-					{o.label}
-				</button>
-			))}
+			<span
+				aria-hidden="true"
+				className="w-16 shrink-0 font-mono text-ink-500 text-xs"
+			>
+				{label}
+			</span>
+			<div className="no-scrollbar flex min-w-0 gap-1 overflow-x-auto">
+				{options.map((o) => (
+					<button
+						key={o.value || "all"}
+						type="button"
+						aria-pressed={value === o.value}
+						onClick={() => onChange(o.value)}
+						className="inline-flex h-8 shrink-0 items-center rounded-full bg-ink-800 px-3 font-semibold text-xs aria-pressed:bg-paper aria-pressed:text-ink-950"
+					>
+						{o.label}
+					</button>
+				))}
+			</div>
 		</fieldset>
 	);
 }
@@ -392,41 +415,53 @@ function Composer({ onPosted }: { onPosted: (post: Post) => void }) {
 
 	const field =
 		"w-full rounded-control bg-ink-800 px-3 py-2 text-base placeholder:text-ink-500";
+	// Leading icon inside a field; lights up while the field has focus.
+	const fieldIcon =
+		"-translate-y-1/2 pointer-events-none absolute top-1/2 left-3 h-[18px] w-[18px] text-ink-500 transition-colors group-focus-within:text-sun";
 
 	return (
 		<form onSubmit={submit} className="flex flex-col gap-4">
 			<h2 className="font-extrabold text-2xl tracking-[-0.045em]">
 				Tulis ulasan
 			</h2>
-			<label className="flex flex-col gap-1.5 text-sm">
+			<label className="group flex flex-col gap-1.5 text-sm">
 				<span className="font-semibold">Tempat</span>
-				<input
-					value={place}
-					onChange={(e) => setPlace(e.target.value)}
-					maxLength={PLACE_MAX}
-					minLength={2}
-					required
-					placeholder="Contoh: Stasiun Manggarai"
-					className={field}
-				/>
+				<span className="relative">
+					<MapPin aria-hidden="true" className={fieldIcon} />
+					<input
+						value={place}
+						onChange={(e) => setPlace(e.target.value)}
+						maxLength={PLACE_MAX}
+						minLength={2}
+						required
+						placeholder="Contoh: Stasiun Manggarai"
+						className={`${field} pl-10`}
+					/>
+				</span>
 			</label>
-			<label className="flex flex-col gap-1.5 text-sm">
+			<label className="group flex flex-col gap-1.5 text-sm">
 				<span className="flex justify-between font-semibold">
 					Ceritamu
 					<span className="font-mono font-normal text-ink-500 text-xs">
 						{body.length}/{BODY_MAX}
 					</span>
 				</span>
-				<textarea
-					value={body}
-					onChange={(e) => setBody(e.target.value)}
-					maxLength={BODY_MAX}
-					minLength={10}
-					required
-					rows={5}
-					placeholder="Apa yang kamu alami di sana?"
-					className={`${field} resize-y`}
-				/>
+				<span className="relative">
+					<PenLine
+						aria-hidden="true"
+						className="pointer-events-none absolute top-2.5 left-3 h-[18px] w-[18px] text-ink-500 transition-colors group-focus-within:text-sun"
+					/>
+					<textarea
+						value={body}
+						onChange={(e) => setBody(e.target.value)}
+						maxLength={BODY_MAX}
+						minLength={10}
+						required
+						rows={5}
+						placeholder="Apa yang kamu alami di sana?"
+						className={`${field} block resize-y pl-10`}
+					/>
+				</span>
 			</label>
 			<TagInput tags={tags} onChange={setTags} />
 			<MediaPicker

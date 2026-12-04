@@ -1,3 +1,4 @@
+import { ImagePlus } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { compress, MediaError } from "@/lib/compress";
 import { type MediaItem, uploadMedia } from "@/lib/ulasan-api";
@@ -149,7 +150,8 @@ export function MediaPicker({
 			)}
 			{left > 0 && (
 				<label className="inline-flex h-9 w-fit cursor-pointer items-center rounded-control bg-ink-800 px-3.5 font-semibold text-sm has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-sun">
-					+ Tambah foto/video
+					<ImagePlus aria-hidden="true" className="mr-2 h-[18px] w-[18px]" />
+					Tambah foto/video
 					<input
 						ref={input}
 						type="file"

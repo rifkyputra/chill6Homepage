@@ -1,3 +1,4 @@
+import { Hash } from "lucide-react";
 import { type KeyboardEvent, useEffect, useId, useState } from "react";
 import {
 	MAX_TAGS,
@@ -56,14 +57,18 @@ export function TagInput({
 		.slice(0, 8);
 
 	return (
-		<div className="flex flex-col gap-1.5 text-sm">
+		<div className="group flex flex-col gap-1.5 text-sm">
 			<label htmlFor={id} className="flex justify-between font-semibold">
 				Tag
 				<span className="font-mono font-normal text-ink-500 text-xs">
 					{tags.length}/{MAX_TAGS}
 				</span>
 			</label>
-			<div className="flex flex-wrap items-center gap-1.5 rounded-control bg-ink-800 p-2">
+			<div className="flex flex-wrap items-center gap-1.5 rounded-control bg-ink-800 p-2 pl-3 focus-within:outline focus-within:outline-2 focus-within:outline-sun focus-within:outline-offset-2">
+				<Hash
+					aria-hidden="true"
+					className="h-[18px] w-[18px] shrink-0 text-ink-500 transition-colors group-focus-within:text-sun"
+				/>
 				{tags.map((t) => (
 					<span
 						key={t}

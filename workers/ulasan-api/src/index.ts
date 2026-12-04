@@ -1,7 +1,7 @@
 /**
  * chill6 ulasan API: anonymous place reviews.
  *
- *   GET  /posts?before=<id>&q=&media=any|photo|video&since=1d|7d|30d   newest visible posts, 20 per page
+ *   GET  /posts?sort=new|old|top&cursor=&q=&media=any|photo|video&since=1d|7d|30d   visible posts, 20 per page
  *   POST /posts               { place, body, token } + X-Chill6-Device header; token = Turnstile
  *   POST /posts/:id/report    hides a post after REPORTS_TO_HIDE distinct reporters
  *   POST /media               one compressed photo/video (see media.ts); POST /posts { media: [ids] }
@@ -131,13 +131,21 @@ export default {
 			const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
 
 			if (url.pathname === "/posts" && request.method === "GET") {
-				const before = Number(url.searchParams.get("before"));
-				const where = ["hidden = 0", "id < ?"];
-				const args: (string | number)[] = [
-					Number.isInteger(before) && before > 0
-						? before
-						: Number.MAX_SAFE_INTEGER,
-				];
+				// sort: new (default) | old | top. cursor: the last id for new/old, an offset for top.
+				// "before" is the cursor name older clients send.
+				const sort = url.searchParams.get("sort") ?? "new";
+				if (sort !== "new" && sort !== "old" && sort !== "top")
+					return fail(400, "Urutan tidak dikenal.");
+				const cursor = Number(
+					url.searchParams.get("cursor") ?? url.searchParams.get("before"),
+				);
+				const hasCursor = Number.isInteger(cursor) && cursor > 0;
+				const where = ["hidden = 0"];
+				const args: (string | number)[] = [];
+				if (hasCursor && sort !== "top") {
+					where.push(sort === "new" ? "id < ?" : "id > ?");
+					args.push(cursor);
+				}
 
 				// q: words to find in the place or the story; every word must match.
 				const words = clean(url.searchParams.get("q"))
@@ -189,14 +197,24 @@ export default {
 					args.push(Date.now() - days * 86_400_000);
 				}
 
+				const order = {
+					new: "id DESC",
+					old: "id ASC",
+					top: "(SELECT COUNT(*) FROM reactions r WHERE r.post_id = posts.id) DESC, id DESC",
+				}[sort];
+				const offset = sort === "top" && hasCursor ? cursor : 0;
 				const { results } = await env.DB.prepare(
 					`SELECT id, handle, place, body, created_at AS createdAt FROM posts
-					 WHERE ${where.join(" AND ")} ORDER BY id DESC LIMIT ?`,
+					 WHERE ${where.join(" AND ")} ORDER BY ${order} LIMIT ? OFFSET ?`,
 				)
-					.bind(...args, PAGE_SIZE)
+					.bind(...args, PAGE_SIZE, offset)
 					.all<Post>();
 				const next =
-					results.length === PAGE_SIZE ? results[results.length - 1].id : null;
+					results.length < PAGE_SIZE
+						? null
+						: sort === "top"
+							? offset + PAGE_SIZE
+							: results[results.length - 1].id;
 				const ids = results.map((p) => p.id);
 				const viewer = await viewerOf(request, env);
 				const [media, tags, reactions] = await Promise.all([
