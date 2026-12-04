@@ -1,7 +1,7 @@
 /**
  * chill6 ulasan API: anonymous place reviews.
  *
- *   GET  /posts?sort=new|old|top&cursor=&q=&media=any|photo|video&since=1d|7d|30d   visible posts, 20 per page
+ *   GET  /posts?sort=new|old|top&cursor=&q=&media=any|photo|video&since=1d|7d|30d   visible posts from the last 30 days at most, 20 per page
  *   POST /posts               { place, body, token } + X-Chill6-Device header; token = Turnstile
  *   POST /posts/:id/report    hides a post after REPORTS_TO_HIDE distinct reporters
  *   POST /media               one compressed photo/video (see media.ts); POST /posts { media: [ids] }
@@ -188,14 +188,13 @@ export default {
 					args.push(...tagFilter);
 				}
 
-				// since: 1d | 7d | 30d
-				const days = { "1d": 1, "7d": 7, "30d": 30 }[
-					url.searchParams.get("since") ?? ""
-				];
-				if (days) {
-					where.push("created_at > ?");
-					args.push(Date.now() - days * 86_400_000);
-				}
+				// since: 1d | 7d | 30d. The timeline never reaches back further than 30 days.
+				const days =
+					{ "1d": 1, "7d": 7, "30d": 30 }[
+						url.searchParams.get("since") ?? ""
+					] ?? 30;
+				where.push("created_at > ?");
+				args.push(Date.now() - days * 86_400_000);
 
 				const order = {
 					new: "id DESC",

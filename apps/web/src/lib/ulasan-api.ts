@@ -86,7 +86,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
 export interface Filters {
 	q: string;
 	media: "" | "any" | "photo" | "video";
-	since: "" | "1d" | "7d" | "30d";
+	since: "1d" | "7d" | "30d";
 	tags: string[];
 	sort: "new" | "old" | "top";
 }
@@ -95,7 +95,7 @@ export function listPosts(filters: Filters, before?: number) {
 	const params = new URLSearchParams();
 	if (filters.q.trim()) params.set("q", filters.q.trim());
 	if (filters.media) params.set("media", filters.media);
-	if (filters.since) params.set("since", filters.since);
+	params.set("since", filters.since);
 	for (const tag of filters.tags) params.append("tag", tag);
 	if (filters.sort !== "new") params.set("sort", filters.sort);
 	if (before) params.set("cursor", String(before));

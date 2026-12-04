@@ -39,7 +39,7 @@ type Feed =
 const NO_FILTERS: Filters = {
 	q: "",
 	media: "",
-	since: "",
+	since: "30d",
 	tags: [],
 	sort: "new",
 };
@@ -57,7 +57,6 @@ const MEDIA_OPTIONS: { value: Filters["media"]; label: string }[] = [
 	{ value: "video", label: "Video" },
 ];
 const SINCE_OPTIONS: { value: Filters["since"]; label: string }[] = [
-	{ value: "", label: "Kapan saja" },
 	{ value: "1d", label: "24 jam" },
 	{ value: "7d", label: "7 hari" },
 	{ value: "30d", label: "30 hari" },
@@ -141,7 +140,7 @@ function Ulasan() {
 	const filtered =
 		filters.q !== "" ||
 		filters.media !== "" ||
-		filters.since !== "" ||
+		filters.since !== "30d" ||
 		filters.tags.length > 0;
 	const composer = <Composer onPosted={posted} />;
 
