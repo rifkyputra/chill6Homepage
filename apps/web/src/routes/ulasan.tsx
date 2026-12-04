@@ -1,11 +1,18 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { type FormEvent, useEffect, useState } from "react";
+import {
+	type FormEvent,
+	useCallback,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
 import { MediaGrid } from "@/components/media-grid";
 import { type Attachment, MediaPicker } from "@/components/media-picker";
 import { RollText } from "@/components/roll-text";
 import { Turnstile } from "@/components/turnstile";
 import {
 	createPost,
+	type Filters,
 	listPosts,
 	type Post,
 	reportPost,
@@ -25,24 +32,76 @@ type Feed =
 	| { state: "error"; message: string }
 	| { state: "ready"; posts: Post[]; next: number | null; more: boolean };
 
+const NO_FILTERS: Filters = { q: "", media: "", since: "" };
+
+const MEDIA_OPTIONS: { value: Filters["media"]; label: string }[] = [
+	{ value: "", label: "Semua" },
+	{ value: "any", label: "Ada media" },
+	{ value: "photo", label: "Foto" },
+	{ value: "video", label: "Video" },
+];
+const SINCE_OPTIONS: { value: Filters["since"]; label: string }[] = [
+	{ value: "", label: "Kapan saja" },
+	{ value: "1d", label: "24 jam" },
+	{ value: "7d", label: "7 hari" },
+	{ value: "30d", label: "30 hari" },
+];
+
+function useIsDesktop() {
+	const query = "(min-width: 1024px)";
+	const [desktop, setDesktop] = useState(
+		() => window.matchMedia(query).matches,
+	);
+	useEffect(() => {
+		const mq = window.matchMedia(query);
+		const onChange = () => setDesktop(mq.matches);
+		mq.addEventListener("change", onChange);
+		return () => mq.removeEventListener("change", onChange);
+	}, []);
+	return desktop;
+}
+
 function Ulasan() {
 	const [feed, setFeed] = useState<Feed>({ state: "loading" });
+	const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+	const [query, setQuery] = useState(""); // what is typed; applied after a pause
+	const request = useRef(0);
+	const desktop = useIsDesktop();
+	const sheet = useRef<HTMLDialogElement>(null);
 
-	function load() {
+	// Apply typed search 300 ms after the last keystroke.
+	useEffect(() => {
+		const t = window.setTimeout(
+			() => setFilters((f) => (f.q === query ? f : { ...f, q: query })),
+			300,
+		);
+		return () => window.clearTimeout(t);
+	}, [query]);
+
+	const load = useCallback(() => {
+		const id = ++request.current;
 		setFeed({ state: "loading" });
-		listPosts()
-			.then(({ posts, next }) =>
-				setFeed({ state: "ready", posts, next, more: false }),
-			)
-			.catch((e: Error) => setFeed({ state: "error", message: e.message }));
-	}
-	useEffect(load, []);
+		listPosts(filters)
+			.then(({ posts, next }) => {
+				if (id === request.current)
+					setFeed({ state: "ready", posts, next, more: false });
+			})
+			.catch((e: Error) => {
+				if (id === request.current)
+					setFeed({ state: "error", message: e.message });
+			});
+	}, [filters]);
+	useEffect(() => {
+		load();
+	}, [load]);
 
 	async function loadMore() {
 		if (feed.state !== "ready" || !feed.next) return;
+		const id = request.current;
 		setFeed({ ...feed, more: true });
 		try {
-			const page = await listPosts(feed.next);
+			const page = await listPosts(filters, feed.next);
+			if (id !== request.current) return;
 			setFeed({
 				state: "ready",
 				posts: [...feed.posts, ...page.posts],
@@ -50,12 +109,25 @@ function Ulasan() {
 				more: false,
 			});
 		} catch {
-			setFeed({ ...feed, more: false });
+			if (id === request.current) setFeed({ ...feed, more: false });
 		}
 	}
 
+	function posted(post: Post) {
+		setFeed((f) =>
+			f.state === "ready"
+				? { ...f, posts: [post, ...f.posts] }
+				: { state: "ready", posts: [post], next: null, more: false },
+		);
+		sheet.current?.close();
+	}
+
+	const filtered =
+		filters.q !== "" || filters.media !== "" || filters.since !== "";
+	const composer = <Composer onPosted={posted} />;
+
 	return (
-		<div className="mx-auto max-w-6xl px-3">
+		<div className="mx-auto max-w-6xl px-3 pb-24 lg:pb-0">
 			<section className="px-3 pt-16 pb-8">
 				<p className="font-mono text-ink-500 text-xs">
 					( tanpa nama · tanpa bintang )
@@ -70,22 +142,52 @@ function Ulasan() {
 			</section>
 
 			<div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_380px]">
-				<section className="rounded-panel bg-ink-900 p-3 sm:p-6 lg:sticky lg:top-24 lg:order-last">
-					<Composer
-						onPosted={(post) =>
-							setFeed((f) =>
-								f.state === "ready"
-									? { ...f, posts: [post, ...f.posts] }
-									: { state: "ready", posts: [post], next: null, more: false },
-							)
-						}
-					/>
-				</section>
+				{desktop && (
+					<section className="sticky top-24 order-last rounded-panel bg-ink-900 p-6">
+						{composer}
+					</section>
+				)}
 
 				<section
 					className="rounded-panel bg-ink-900 p-3 sm:p-6"
 					aria-label="Timeline ulasan"
 				>
+					<div className="mb-4 flex flex-col gap-3">
+						<label className="relative block">
+							<span className="sr-only">Cari ulasan</span>
+							<input
+								type="search"
+								value={query}
+								onChange={(e) => setQuery(e.target.value)}
+								maxLength={80}
+								placeholder="Cari tempat atau cerita…"
+								className="h-11 w-full rounded-control bg-ink-800 pr-3 pl-10 text-base placeholder:text-ink-500"
+							/>
+							<svg
+								aria-hidden="true"
+								viewBox="0 0 24 24"
+								className="-translate-y-1/2 pointer-events-none absolute top-1/2 left-3 h-5 w-5 fill-none stroke-2 stroke-ink-500"
+							>
+								<circle cx="11" cy="11" r="7" />
+								<path d="m20 20-3.5-3.5" />
+							</svg>
+						</label>
+						<div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+							<Chips
+								label="Media"
+								options={MEDIA_OPTIONS}
+								value={filters.media}
+								onChange={(media) => setFilters((f) => ({ ...f, media }))}
+							/>
+							<Chips
+								label="Waktu"
+								options={SINCE_OPTIONS}
+								value={filters.since}
+								onChange={(since) => setFilters((f) => ({ ...f, since }))}
+							/>
+						</div>
+					</div>
+
 					{feed.state === "loading" && <Skeleton />}
 					{feed.state === "error" && (
 						<div className="rounded-card bg-ink-800 p-4">
@@ -102,10 +204,31 @@ function Ulasan() {
 					)}
 					{feed.state === "ready" && feed.posts.length === 0 && (
 						<div className="rounded-card bg-ink-800 p-4">
-							<p className="font-semibold">Belum ada ulasan.</p>
-							<p className="mt-1 text-ink-500 text-sm">
-								Jadi yang pertama menulis.
-							</p>
+							{filtered ? (
+								<>
+									<p className="font-semibold">Tidak ada ulasan yang cocok.</p>
+									<p className="mt-1 text-ink-500 text-sm">
+										Coba kata lain atau longgarkan filter.
+									</p>
+									<button
+										type="button"
+										onClick={() => {
+											setQuery("");
+											setFilters(NO_FILTERS);
+										}}
+										className="mt-3 inline-flex h-9 items-center rounded-control bg-paper px-3.5 font-semibold text-ink-950 text-sm"
+									>
+										<RollText>Hapus filter</RollText>
+									</button>
+								</>
+							) : (
+								<>
+									<p className="font-semibold">Belum ada ulasan.</p>
+									<p className="mt-1 text-ink-500 text-sm">
+										Jadi yang pertama menulis.
+									</p>
+								</>
+							)}
 						</div>
 					)}
 					{feed.state === "ready" && feed.posts.length > 0 && (
@@ -127,7 +250,72 @@ function Ulasan() {
 					)}
 				</section>
 			</div>
+
+			{!desktop && (
+				<>
+					<button
+						type="button"
+						onClick={() => sheet.current?.showModal()}
+						className="fixed right-4 bottom-[max(16px,env(safe-area-inset-bottom))] z-30 inline-flex h-12 items-center gap-2 rounded-full bg-sun px-5 font-semibold text-ink-950 shadow-[0_8px_24px_rgba(0,0,0,0.45)]"
+					>
+						<span aria-hidden="true" className="text-xl leading-none">
+							+
+						</span>
+						Tulis ulasan
+					</button>
+					{/* biome-ignore lint/a11y/useKeyWithClickEvents: backdrop tap only; Esc already closes a modal dialog */}
+					<dialog
+						ref={sheet}
+						aria-label="Tulis ulasan"
+						className="m-0 mt-auto max-h-[92svh] w-full max-w-none overflow-y-auto rounded-t-panel bg-ink-900 p-4 pb-[max(16px,env(safe-area-inset-bottom))] text-paper backdrop:bg-black/60"
+						onClick={(e) => {
+							// Tap on the dimmed backdrop closes the sheet.
+							if (e.target === e.currentTarget) e.currentTarget.close();
+						}}
+					>
+						<div className="mb-2 flex justify-end">
+							<button
+								type="button"
+								onClick={() => sheet.current?.close()}
+								className="inline-flex h-9 items-center rounded-control bg-ink-800 px-3 font-semibold text-sm"
+							>
+								Tutup
+							</button>
+						</div>
+						{composer}
+					</dialog>
+				</>
+			)}
 		</div>
+	);
+}
+
+function Chips<T extends string>({
+	label,
+	options,
+	value,
+	onChange,
+}: {
+	label: string;
+	options: { value: T; label: string }[];
+	value: T;
+	onChange: (value: T) => void;
+}) {
+	return (
+		<fieldset className="flex min-w-0 flex-wrap items-center gap-1">
+			<legend className="sr-only">{label}</legend>
+			{options.map((o) => (
+				<button
+					key={o.value || "all"}
+					type="button"
+					aria-pressed={value === o.value}
+					onClick={() => onChange(o.value)}
+					className="inline-flex h-8 items-center rounded-full bg-ink-800 px-3 font-semibold text-xs aria-pressed:bg-paper aria-pressed:text-ink-950"
+				>
+					{o.label}
+				</button>
+			))}
+		</fieldset>
 	);
 }
 

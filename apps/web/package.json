@@ -6,7 +6,7 @@
 	"scripts": {
 		"dev": "vite --port=3001",
 		"dev:env": "cp .env.dev .env && vite --port=3001",
-		"build": "vite build && cp dist/index.html dist/404.html",
+		"build": "vite build && node scripts/pages.mjs",
 		"build:dev": "cp .env.dev .env && vite build",
 		"build:staging": "cp .env.staging .env && vite build",
 		"build:production": "cp .env.production .env && vite build",

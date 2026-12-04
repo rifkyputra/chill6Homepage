@@ -1,7 +1,7 @@
 /**
  * chill6 ulasan API: anonymous place reviews.
  *
- *   GET  /posts?before=<id>   newest visible posts, 20 per page
+ *   GET  /posts?before=<id>&q=&media=any|photo|video&since=1d|7d|30d   newest visible posts, 20 per page
  *   POST /posts               { place, body, token } + X-Chill6-Device header; token = Turnstile
  *   POST /posts/:id/report    hides a post after REPORTS_TO_HIDE distinct reporters
  *   POST /media               one compressed photo/video (see media.ts); POST /posts { media: [ids] }
@@ -119,16 +119,52 @@ export default {
 
 			if (url.pathname === "/posts" && request.method === "GET") {
 				const before = Number(url.searchParams.get("before"));
+				const where = ["hidden = 0", "id < ?"];
+				const args: (string | number)[] = [
+					Number.isInteger(before) && before > 0
+						? before
+						: Number.MAX_SAFE_INTEGER,
+				];
+
+				// q: words to find in the place or the story; every word must match.
+				const words = clean(url.searchParams.get("q"))
+					.slice(0, 80)
+					.split(" ")
+					.filter(Boolean)
+					.slice(0, 5);
+				for (const word of words) {
+					const like = `%${word.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+					where.push("(place LIKE ? ESCAPE '\\' OR body LIKE ? ESCAPE '\\')");
+					args.push(like, like);
+				}
+
+				// media: any | photo | video
+				const kind = url.searchParams.get("media");
+				if (kind === "any")
+					where.push(
+						"EXISTS (SELECT 1 FROM media m WHERE m.post_id = posts.id)",
+					);
+				if (kind === "photo" || kind === "video") {
+					where.push(
+						"EXISTS (SELECT 1 FROM media m WHERE m.post_id = posts.id AND m.kind = ?)",
+					);
+					args.push(kind === "photo" ? "image" : "video");
+				}
+
+				// since: 1d | 7d | 30d
+				const days = { "1d": 1, "7d": 7, "30d": 30 }[
+					url.searchParams.get("since") ?? ""
+				];
+				if (days) {
+					where.push("created_at > ?");
+					args.push(Date.now() - days * 86_400_000);
+				}
+
 				const { results } = await env.DB.prepare(
 					`SELECT id, handle, place, body, created_at AS createdAt FROM posts
-					 WHERE hidden = 0 AND id < ?1 ORDER BY id DESC LIMIT ?2`,
+					 WHERE ${where.join(" AND ")} ORDER BY id DESC LIMIT ?`,
 				)
-					.bind(
-						Number.isInteger(before) && before > 0
-							? before
-							: Number.MAX_SAFE_INTEGER,
-						PAGE_SIZE,
-					)
+					.bind(...args, PAGE_SIZE)
 					.all<Post>();
 				const next =
 					results.length === PAGE_SIZE ? results[results.length - 1].id : null;

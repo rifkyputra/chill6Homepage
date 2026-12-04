@@ -1,0 +1,76 @@
+// After `vite build`: write one static HTML file per route so GitHub Pages answers
+// /topup, /games and /ulasan with 200 (it serves <route>.html for extensionless paths)
+// instead of the 404.html fallback. Each copy gets its own title, description and canonical URL.
+import { readFileSync, writeFileSync } from "node:fs";
+
+const SITE = "https://chill6.space";
+const PAGES = {
+	index: {
+		path: "/",
+		title: "chill6 · top-up, cerita, games",
+		description:
+			"Aplikasi premium dan top-up lewat WhatsApp, cerita interaktif, mini games, dan ulasan tempat tanpa nama.",
+	},
+	topup: {
+		path: "/topup",
+		title: "Top-up · chill6",
+		description:
+			"Netflix, Spotify, Canva, Robux, pulsa, e-money, token PLN, dan tagihan. Pesan lewat WhatsApp.",
+	},
+	games: {
+		path: "/games",
+		title: "Refleks · mini games chill6",
+		description:
+			"Uji kecepatan tanganmu. Main langsung di browser, tanpa unduh.",
+	},
+	ulasan: {
+		path: "/ulasan",
+		title: "Ulasan tempat · chill6",
+		description:
+			"Timeline pengalaman orang di suatu tempat, ditulis tanpa nama, lengkap dengan foto dan video.",
+	},
+	404: {
+		path: null,
+		title: "Halaman tidak ditemukan · chill6",
+		description: "Halaman ini tidak ada di chill6.",
+	},
+};
+
+const esc = (s) =>
+	s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+const template = readFileSync("dist/index.html", "utf8");
+
+for (const [name, page] of Object.entries(PAGES)) {
+	const url = page.path ? SITE + page.path : null;
+	const head = [
+		`<title>${esc(page.title)}</title>`,
+		`<meta name="description" content="${esc(page.description)}" />`,
+		`<meta property="og:title" content="${esc(page.title)}" />`,
+		`<meta property="og:description" content="${esc(page.description)}" />`,
+		`<meta property="og:type" content="website" />`,
+		...(url
+			? [
+					`<link rel="canonical" href="${url}" />`,
+					`<meta property="og:url" content="${url}" />`,
+				]
+			: [`<meta name="robots" content="noindex" />`]),
+	].join("\n    ");
+	writeFileSync(
+		`dist/${name}.html`,
+		template.replace("<title>chill6</title>", head),
+	);
+}
+
+writeFileSync(
+	"dist/sitemap.xml",
+	`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${Object.values(
+		PAGES,
+	)
+		.filter((p) => p.path)
+		.map((p) => `  <url><loc>${SITE}${p.path}</loc></url>`)
+		.join("\n")}\n</urlset>\n`,
+);
+writeFileSync(
+	"dist/robots.txt",
+	`User-agent: *\nAllow: /\nSitemap: ${SITE}/sitemap.xml\n`,
+);

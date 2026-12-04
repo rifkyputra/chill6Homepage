@@ -41,9 +41,21 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
 	return data as T;
 }
 
-export function listPosts(before?: number) {
+export interface Filters {
+	q: string;
+	media: "" | "any" | "photo" | "video";
+	since: "" | "1d" | "7d" | "30d";
+}
+
+export function listPosts(filters: Filters, before?: number) {
+	const params = new URLSearchParams();
+	if (filters.q.trim()) params.set("q", filters.q.trim());
+	if (filters.media) params.set("media", filters.media);
+	if (filters.since) params.set("since", filters.since);
+	if (before) params.set("before", String(before));
+	const query = params.toString();
 	return call<{ posts: Post[]; next: number | null }>(
-		`/posts${before ? `?before=${before}` : ""}`,
+		`/posts${query ? `?${query}` : ""}`,
 	);
 }
 
