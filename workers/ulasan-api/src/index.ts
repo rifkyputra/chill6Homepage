@@ -164,12 +164,20 @@ export default {
 					args.push(kind === "photo" ? "image" : "video");
 				}
 
-				const tag = url.searchParams.get("tag");
-				if (tag) {
+				// tag (repeatable): posts with at least one of the chosen tags.
+				const tagFilter = [
+					...new Set(
+						url.searchParams
+							.getAll("tag")
+							.map((t) => t.toLowerCase().trim())
+							.filter(Boolean),
+					),
+				].slice(0, 10);
+				if (tagFilter.length > 0) {
 					where.push(
-						"EXISTS (SELECT 1 FROM post_tags t WHERE t.post_id = posts.id AND t.tag = ?)",
+						`EXISTS (SELECT 1 FROM post_tags t WHERE t.post_id = posts.id AND t.tag IN (${tagFilter.map(() => "?").join(",")}))`,
 					);
-					args.push(tag.toLowerCase().trim());
+					args.push(...tagFilter);
 				}
 
 				// since: 1d | 7d | 30d
@@ -330,7 +338,11 @@ export default {
 
 			if (url.pathname === "/tags" && request.method === "GET")
 				return json({
-					tags: await popularTags(env.DB, url.searchParams.get("q") ?? ""),
+					tags: await popularTags(
+						env.DB,
+						url.searchParams.get("q") ?? "",
+						Number(url.searchParams.get("limit")) || 12,
+					),
 				});
 
 			const report = url.pathname.match(/^\/posts\/(\d+)\/report$/);

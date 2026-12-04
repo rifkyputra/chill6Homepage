@@ -11,13 +11,13 @@ import { type Attachment, MediaPicker } from "@/components/media-picker";
 import { ReactionBar } from "@/components/reaction-bar";
 import { RollText } from "@/components/roll-text";
 import { TagInput } from "@/components/tag-input";
+import { TagPicker } from "@/components/tag-picker";
 import { Turnstile } from "@/components/turnstile";
 import {
 	createPost,
 	type Filters,
 	listPosts,
 	type Post,
-	popularTags,
 	reportPost,
 	timeAgo,
 } from "@/lib/ulasan-api";
@@ -35,7 +35,7 @@ type Feed =
 	| { state: "error"; message: string }
 	| { state: "ready"; posts: Post[]; next: number | null; more: boolean };
 
-const NO_FILTERS: Filters = { q: "", media: "", since: "", tag: "" };
+const NO_FILTERS: Filters = { q: "", media: "", since: "", tags: [] };
 
 const MEDIA_OPTIONS: { value: Filters["media"]; label: string }[] = [
 	{ value: "", label: "Semua" },
@@ -129,7 +129,7 @@ function Ulasan() {
 		filters.q !== "" ||
 		filters.media !== "" ||
 		filters.since !== "" ||
-		filters.tag !== "";
+		filters.tags.length > 0;
 	const composer = <Composer onPosted={posted} />;
 
 	return (
@@ -192,9 +192,9 @@ function Ulasan() {
 								onChange={(since) => setFilters((f) => ({ ...f, since }))}
 							/>
 						</div>
-						<TagFilter
-							value={filters.tag}
-							onChange={(tag) => setFilters((f) => ({ ...f, tag }))}
+						<TagPicker
+							value={filters.tags}
+							onChange={(tags) => setFilters((f) => ({ ...f, tags }))}
 						/>
 					</div>
 
@@ -248,7 +248,11 @@ function Ulasan() {
 									key={p.id}
 									post={p}
 									onTag={(tag) => {
-										setFilters((f) => ({ ...f, tag }));
+										setFilters((f) =>
+											f.tags.includes(tag)
+												? f
+												: { ...f, tags: [...f.tags, tag] },
+										);
 										window.scrollTo({ top: 0, behavior: "smooth" });
 									}}
 								/>
@@ -304,44 +308,6 @@ function Ulasan() {
 				</>
 			)}
 		</div>
-	);
-}
-
-/** Popular tags to filter by; the active one shows first with a way to clear it. */
-function TagFilter({
-	value,
-	onChange,
-}: {
-	value: string;
-	onChange: (tag: string) => void;
-}) {
-	const [popular, setPopular] = useState<string[]>([]);
-	useEffect(() => {
-		popularTags()
-			.then((r) => setPopular(r.tags.map((t) => t.tag)))
-			.catch(() => setPopular([]));
-	}, []);
-	const shown = [...new Set([...(value ? [value] : []), ...popular])].slice(
-		0,
-		10,
-	);
-	if (shown.length === 0) return null;
-	return (
-		<fieldset className="no-scrollbar flex min-w-0 gap-1 overflow-x-auto">
-			<legend className="sr-only">Tag</legend>
-			{shown.map((t) => (
-				<button
-					key={t}
-					type="button"
-					aria-pressed={value === t}
-					onClick={() => onChange(value === t ? "" : t)}
-					className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-ink-800 px-3 font-mono text-xs aria-pressed:bg-sun aria-pressed:text-ink-950"
-				>
-					#{t}
-					{value === t && <span aria-hidden="true">×</span>}
-				</button>
-			))}
-		</fieldset>
 	);
 }
 

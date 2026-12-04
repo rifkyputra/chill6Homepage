@@ -87,7 +87,7 @@ export interface Filters {
 	q: string;
 	media: "" | "any" | "photo" | "video";
 	since: "" | "1d" | "7d" | "30d";
-	tag: string;
+	tags: string[];
 }
 
 export function listPosts(filters: Filters, before?: number) {
@@ -95,7 +95,7 @@ export function listPosts(filters: Filters, before?: number) {
 	if (filters.q.trim()) params.set("q", filters.q.trim());
 	if (filters.media) params.set("media", filters.media);
 	if (filters.since) params.set("since", filters.since);
-	if (filters.tag) params.set("tag", filters.tag);
+	for (const tag of filters.tags) params.append("tag", tag);
 	if (before) params.set("before", String(before));
 	const query = params.toString();
 	return call<{ posts: Post[]; next: number | null }>(
@@ -162,10 +162,10 @@ export function reactTo(id: number, kind: ReactionKind) {
 	});
 }
 
-export function popularTags(prefix = "") {
-	return call<{ tags: { tag: string; n: number }[] }>(
-		`/tags${prefix ? `?q=${encodeURIComponent(prefix)}` : ""}`,
-	);
+export function popularTags(prefix = "", limit = 12) {
+	const params = new URLSearchParams({ limit: String(limit) });
+	if (prefix) params.set("q", prefix);
+	return call<{ tags: { tag: string; n: number }[] }>(`/tags?${params}`);
 }
 
 export function reportPost(id: number) {

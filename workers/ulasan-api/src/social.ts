@@ -109,15 +109,18 @@ export async function tagsFor(db: D1Database, postIds: number[]) {
 }
 
 /** Most used tags on visible posts, optionally starting with a prefix. */
-export async function popularTags(db: D1Database, prefix: string) {
+export async function popularTags(db: D1Database, prefix: string, limit = 12) {
 	const p = normaliseTag(prefix) ?? "";
 	const { results } = await db
 		.prepare(
 			`SELECT t.tag, COUNT(*) AS n FROM post_tags t JOIN posts p ON p.id = t.post_id
 			 WHERE p.hidden = 0 AND t.tag LIKE ?1 ESCAPE '\\'
-			 GROUP BY t.tag ORDER BY n DESC, t.tag LIMIT 12`,
+			 GROUP BY t.tag ORDER BY n DESC, t.tag LIMIT ?2`,
 		)
-		.bind(`${p.replace(/[\\%_]/g, (c) => `\\${c}`)}%`)
+		.bind(
+			`${p.replace(/[\\%_]/g, (c) => `\\${c}`)}%`,
+			Math.min(100, Math.max(1, limit)),
+		)
 		.all<{ tag: string; n: number }>();
 	return results;
 }
