@@ -1,54 +1,267 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { type FormEvent, useEffect, useState } from "react";
+import { RollText } from "@/components/roll-text";
+import {
+	createPost,
+	listPosts,
+	type Post,
+	reportPost,
+	timeAgo,
+} from "@/lib/ulasan-api";
 
 export const Route = createFileRoute("/ulasan")({
 	component: Ulasan,
 	head: () => ({ meta: [{ title: "Ulasan tempat · chill6" }] }),
 });
 
-const PLAN = [
-	["Tanpa akun", "Kamu dapat nama samaran acak, misalnya kucing-oranye-27."],
-	[
-		"Seperti timeline",
-		"Tulisan pendek soal pengalamanmu di suatu tempat, urut dari yang terbaru.",
-	],
-	["Tanpa bintang", "Ceritakan apa yang terjadi. Tidak ada skor 1–5."],
-	[
-		"Ada tombol lapor",
-		"Tulisan yang menyerang orang atau berisi data pribadi bisa dilaporkan dan diturunkan.",
-	],
-];
+const PLACE_MAX = 80;
+const BODY_MAX = 500;
+
+type Feed =
+	| { state: "loading" }
+	| { state: "error"; message: string }
+	| { state: "ready"; posts: Post[]; next: number | null; more: boolean };
 
 function Ulasan() {
+	const [feed, setFeed] = useState<Feed>({ state: "loading" });
+
+	function load() {
+		setFeed({ state: "loading" });
+		listPosts()
+			.then(({ posts, next }) =>
+				setFeed({ state: "ready", posts, next, more: false }),
+			)
+			.catch((e: Error) => setFeed({ state: "error", message: e.message }));
+	}
+	useEffect(load, []);
+
+	async function loadMore() {
+		if (feed.state !== "ready" || !feed.next) return;
+		setFeed({ ...feed, more: true });
+		try {
+			const page = await listPosts(feed.next);
+			setFeed({
+				state: "ready",
+				posts: [...feed.posts, ...page.posts],
+				next: page.next,
+				more: false,
+			});
+		} catch {
+			setFeed({ ...feed, more: false });
+		}
+	}
+
 	return (
 		<div className="mx-auto max-w-6xl px-3">
 			<section className="px-3 pt-16 pb-8">
-				<p className="font-mono text-ink-500 text-xs">( segera dibuka )</p>
+				<p className="font-mono text-ink-500 text-xs">
+					( tanpa nama · tanpa bintang )
+				</p>
 				<h1 className="mt-2 font-black text-[clamp(48px,10vw,112px)] leading-[0.85] tracking-[-0.07em]">
 					Ulasan tempat
 				</h1>
 				<p className="mt-4 max-w-[48ch] text-ink-500 text-sm leading-relaxed">
-					Timeline pengalaman orang di suatu tempat, ditulis tanpa nama. Fitur
-					ini sedang dibangun.
+					Ceritakan pengalamanmu di suatu tempat. Kamu dapat nama samaran yang
+					sama di perangkat ini, tanpa akun.
 				</p>
 			</section>
-			<section className="rounded-panel bg-ink-900 p-6">
-				<div className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-2">
-					{PLAN.map(([title, body], i) => (
-						<div
-							key={title}
-							className="flex flex-col justify-between gap-8 rounded-card bg-ink-800 p-4"
-						>
-							<span className="font-mono text-sun text-xs">0{i + 1}</span>
-							<span>
-								<span className="block font-semibold tracking-[-0.02em]">
-									{title}
-								</span>
-								<span className="text-ink-500 text-sm">{body}</span>
-							</span>
+
+			<div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_380px]">
+				<section className="rounded-panel bg-ink-900 p-3 sm:p-6 lg:sticky lg:top-24 lg:order-last">
+					<Composer
+						onPosted={(post) =>
+							setFeed((f) =>
+								f.state === "ready"
+									? { ...f, posts: [post, ...f.posts] }
+									: { state: "ready", posts: [post], next: null, more: false },
+							)
+						}
+					/>
+				</section>
+
+				<section
+					className="rounded-panel bg-ink-900 p-3 sm:p-6"
+					aria-label="Timeline ulasan"
+				>
+					{feed.state === "loading" && <Skeleton />}
+					{feed.state === "error" && (
+						<div className="rounded-card bg-ink-800 p-4">
+							<p className="font-semibold">Timeline gagal dimuat.</p>
+							<p className="mt-1 text-ink-500 text-sm">{feed.message}</p>
+							<button
+								type="button"
+								onClick={load}
+								className="mt-3 inline-flex h-9 items-center rounded-control bg-paper px-3.5 font-semibold text-ink-950 text-sm"
+							>
+								<RollText>Coba lagi</RollText>
+							</button>
 						</div>
-					))}
-				</div>
-			</section>
+					)}
+					{feed.state === "ready" && feed.posts.length === 0 && (
+						<div className="rounded-card bg-ink-800 p-4">
+							<p className="font-semibold">Belum ada ulasan.</p>
+							<p className="mt-1 text-ink-500 text-sm">
+								Jadi yang pertama menulis.
+							</p>
+						</div>
+					)}
+					{feed.state === "ready" && feed.posts.length > 0 && (
+						<ol className="flex flex-col gap-2">
+							{feed.posts.map((p) => (
+								<PostItem key={p.id} post={p} />
+							))}
+						</ol>
+					)}
+					{feed.state === "ready" && feed.next && (
+						<button
+							type="button"
+							onClick={loadMore}
+							disabled={feed.more}
+							className="mt-3 inline-flex h-9 items-center rounded-control bg-ink-800 px-3.5 font-semibold text-sm disabled:opacity-50"
+						>
+							<RollText>{feed.more ? "Memuat…" : "Muat lebih banyak"}</RollText>
+						</button>
+					)}
+				</section>
+			</div>
+		</div>
+	);
+}
+
+function Composer({ onPosted }: { onPosted: (post: Post) => void }) {
+	const [place, setPlace] = useState("");
+	const [body, setBody] = useState("");
+	const [sending, setSending] = useState(false);
+	const [error, setError] = useState<string | null>(null);
+	const [done, setDone] = useState(false);
+
+	async function submit(e: FormEvent) {
+		e.preventDefault();
+		setError(null);
+		setDone(false);
+		setSending(true);
+		try {
+			const { post } = await createPost(place, body);
+			onPosted(post);
+			setPlace("");
+			setBody("");
+			setDone(true);
+		} catch (err) {
+			setError((err as Error).message);
+		} finally {
+			setSending(false);
+		}
+	}
+
+	const field =
+		"w-full rounded-control bg-ink-800 px-3 py-2 text-base placeholder:text-ink-500";
+
+	return (
+		<form onSubmit={submit} className="flex flex-col gap-4">
+			<h2 className="font-extrabold text-2xl tracking-[-0.045em]">
+				Tulis ulasan
+			</h2>
+			<label className="flex flex-col gap-1.5 text-sm">
+				<span className="font-semibold">Tempat</span>
+				<input
+					value={place}
+					onChange={(e) => setPlace(e.target.value)}
+					maxLength={PLACE_MAX}
+					minLength={2}
+					required
+					placeholder="Contoh: Stasiun Manggarai"
+					className={field}
+				/>
+			</label>
+			<label className="flex flex-col gap-1.5 text-sm">
+				<span className="flex justify-between font-semibold">
+					Ceritamu
+					<span className="font-mono font-normal text-ink-500 text-xs">
+						{body.length}/{BODY_MAX}
+					</span>
+				</span>
+				<textarea
+					value={body}
+					onChange={(e) => setBody(e.target.value)}
+					maxLength={BODY_MAX}
+					minLength={10}
+					required
+					rows={5}
+					placeholder="Apa yang kamu alami di sana?"
+					className={`${field} resize-y`}
+				/>
+			</label>
+			<p className="text-ink-500 text-xs leading-relaxed">
+				Jangan tulis nomor telepon, e-mail, tautan, atau menyerang orang.
+				Tulisan yang dilaporkan beberapa orang akan disembunyikan.
+			</p>
+			{error && (
+				<p
+					role="alert"
+					className="rounded-control bg-coral/15 px-3 py-2 text-coral text-sm"
+				>
+					{error}
+				</p>
+			)}
+			{done && (
+				<output className="text-sm text-sun">Terkirim. Terima kasih!</output>
+			)}
+			<button
+				type="submit"
+				disabled={sending}
+				className="inline-flex h-10 w-fit items-center rounded-control bg-sun px-4 font-semibold text-ink-950 text-sm disabled:opacity-60"
+			>
+				<RollText>{sending ? "Mengirim…" : "Kirim ulasan"}</RollText>
+			</button>
+		</form>
+	);
+}
+
+function PostItem({ post }: { post: Post }) {
+	const [reported, setReported] = useState(false);
+
+	async function report() {
+		setReported(true);
+		try {
+			await reportPost(post.id);
+		} catch {
+			setReported(false);
+		}
+	}
+
+	return (
+		<li className="rounded-card bg-ink-800 p-4">
+			<div className="flex flex-wrap items-center gap-2 font-mono text-ink-500 text-xs">
+				<span className="rounded-full bg-paper px-2 py-0.5 font-sans font-semibold text-ink-950">
+					{post.place}
+				</span>
+				<span>{post.handle}</span>
+				<span aria-hidden="true">·</span>
+				<time dateTime={new Date(post.createdAt).toISOString()}>
+					{timeAgo(post.createdAt)}
+				</time>
+			</div>
+			<p className="mt-2 whitespace-pre-line text-[15px] leading-relaxed">
+				{post.body}
+			</p>
+			<button
+				type="button"
+				onClick={report}
+				disabled={reported}
+				className="mt-3 font-mono text-ink-500 text-xs hover:text-paper disabled:hover:text-ink-500"
+			>
+				{reported ? "Dilaporkan, terima kasih" : "Laporkan"}
+			</button>
+		</li>
+	);
+}
+
+function Skeleton() {
+	return (
+		<div className="flex flex-col gap-2">
+			{[0, 1, 2].map((i) => (
+				<div key={i} className="h-28 animate-pulse rounded-card bg-ink-800" />
+			))}
 		</div>
 	);
 }

@@ -123,7 +123,7 @@ function Home() {
 						href="/topup"
 					/>
 					<NewCard
-						kind="Segera"
+						kind="Baru dibuka"
 						title="Ulasan tempat"
 						category="Ulasan"
 						href="/ulasan"
@@ -261,12 +261,12 @@ function RoomPane({ room }: { room: Room }) {
 	}
 	return (
 		<div className="rounded-card bg-ink-800 p-4">
-			<p className="font-semibold">Ulasan tempat sedang disiapkan.</p>
+			<p className="font-semibold">Ulasan tempat</p>
 			<p className="mt-1 text-ink-500 text-sm">
-				Nanti kamu bisa menulis pengalamanmu di suatu tempat tanpa nama, seperti
-				timeline.
+				Tulis pengalamanmu di suatu tempat tanpa nama, lalu baca cerita orang
+				lain di timeline.
 			</p>
-			<MoreLink to="/ulasan">Lihat rencananya</MoreLink>
+			<MoreLink to="/ulasan">Buka timeline</MoreLink>
 		</div>
 	);
 }

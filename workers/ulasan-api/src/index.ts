@@ -1,0 +1,226 @@
+/**
+ * chill6 ulasan API: anonymous place reviews.
+ *
+ *   GET  /posts?before=<id>   newest visible posts, 20 per page
+ *   POST /posts               { place, body } + X-Chill6-Device header
+ *   POST /posts/:id/report    hides a post after REPORTS_TO_HIDE distinct reporters
+ *
+ * Nothing identifying is stored: device tokens and IPs are kept only as salted hashes.
+ */
+
+interface Env {
+	DB: D1Database;
+	HASH_SALT: string;
+}
+
+const ALLOWED_ORIGINS = new Set([
+	"https://chill6.space",
+	"http://localhost:3001",
+]);
+const PAGE_SIZE = 20;
+const POSTS_PER_HOUR = 5;
+const REPORTS_TO_HIDE = 3;
+const PLACE_MIN = 2;
+const PLACE_MAX = 80;
+const BODY_MIN = 10;
+const BODY_MAX = 500;
+
+const ADJECTIVES = [
+	"kucing",
+	"lampu",
+	"angin",
+	"hujan",
+	"kopi",
+	"bulan",
+	"senja",
+	"ombak",
+	"daun",
+	"awan",
+	"pasir",
+	"kabut",
+	"embun",
+	"bintang",
+	"batu",
+	"pohon",
+];
+const NOUNS = [
+	"oranye",
+	"temaram",
+	"sunyi",
+	"malam",
+	"pagi",
+	"biru",
+	"hijau",
+	"kelabu",
+	"hangat",
+	"lembut",
+	"jauh",
+	"pelan",
+	"terang",
+	"sepi",
+	"ramai",
+	"tenang",
+];
+
+type Post = {
+	id: number;
+	handle: string;
+	place: string;
+	body: string;
+	createdAt: number;
+};
+
+export default {
+	async fetch(request: Request, env: Env): Promise<Response> {
+		const origin = request.headers.get("Origin") ?? "";
+		const cors: Record<string, string> = ALLOWED_ORIGINS.has(origin)
+			? {
+					"Access-Control-Allow-Origin": origin,
+					"Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+					"Access-Control-Allow-Headers": "Content-Type, X-Chill6-Device",
+					"Access-Control-Max-Age": "86400",
+					Vary: "Origin",
+				}
+			: { Vary: "Origin" };
+
+		if (request.method === "OPTIONS")
+			return new Response(null, { status: 204, headers: cors });
+
+		const json = (data: unknown, status = 200) =>
+			new Response(JSON.stringify(data), {
+				status,
+				headers: { ...cors, "Content-Type": "application/json; charset=utf-8" },
+			});
+		const fail = (status: number, message: string) =>
+			json({ error: message }, status);
+
+		if (!env.HASH_SALT) return fail(503, "Ulasan belum siap. Coba lagi nanti.");
+
+		try {
+			const url = new URL(request.url);
+			const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
+
+			if (url.pathname === "/posts" && request.method === "GET") {
+				const before = Number(url.searchParams.get("before"));
+				const { results } = await env.DB.prepare(
+					`SELECT id, handle, place, body, created_at AS createdAt FROM posts
+					 WHERE hidden = 0 AND id < ?1 ORDER BY id DESC LIMIT ?2`,
+				)
+					.bind(
+						Number.isInteger(before) && before > 0
+							? before
+							: Number.MAX_SAFE_INTEGER,
+						PAGE_SIZE,
+					)
+					.all<Post>();
+				const next =
+					results.length === PAGE_SIZE ? results[results.length - 1].id : null;
+				return json({ posts: results, next });
+			}
+
+			if (url.pathname === "/posts" && request.method === "POST") {
+				const device = request.headers.get("X-Chill6-Device") ?? "";
+				if (!/^[0-9a-f-]{36}$/i.test(device))
+					return fail(400, "Perangkat tidak dikenali. Muat ulang halaman.");
+
+				let input: { place?: unknown; body?: unknown };
+				try {
+					input = await request.json();
+				} catch {
+					return fail(400, "Format kiriman tidak valid.");
+				}
+				const place = clean(input.place);
+				const body = clean(input.body);
+				if (place.length < PLACE_MIN || place.length > PLACE_MAX)
+					return fail(400, `Nama tempat ${PLACE_MIN}–${PLACE_MAX} karakter.`);
+				if (body.length < BODY_MIN || body.length > BODY_MAX)
+					return fail(400, `Cerita ${BODY_MIN}–${BODY_MAX} karakter.`);
+				const blocked = blockedContent(`${place} ${body}`);
+				if (blocked) return fail(400, blocked);
+
+				const ipHash = await hash(env.HASH_SALT, `ip:${ip}`);
+				const now = Date.now();
+				const recent = await env.DB.prepare(
+					"SELECT COUNT(*) AS n FROM posts WHERE ip_hash = ?1 AND created_at > ?2",
+				)
+					.bind(ipHash, now - 3_600_000)
+					.first<{ n: number }>();
+				if ((recent?.n ?? 0) >= POSTS_PER_HOUR)
+					return fail(
+						429,
+						"Terlalu banyak tulisan dalam satu jam. Coba lagi nanti.",
+					);
+
+				const author = await hash(env.HASH_SALT, `device:${device}`);
+				const handle = handleFor(author);
+				const row = await env.DB.prepare(
+					`INSERT INTO posts (author, handle, place, body, ip_hash, created_at)
+					 VALUES (?1, ?2, ?3, ?4, ?5, ?6) RETURNING id`,
+				)
+					.bind(author, handle, place, body, ipHash, now)
+					.first<{ id: number }>();
+				return json(
+					{ post: { id: row?.id, handle, place, body, createdAt: now } },
+					201,
+				);
+			}
+
+			const report = url.pathname.match(/^\/posts\/(\d+)\/report$/);
+			if (report && request.method === "POST") {
+				const id = Number(report[1]);
+				const ipHash = await hash(env.HASH_SALT, `ip:${ip}`);
+				const added = await env.DB.prepare(
+					"INSERT OR IGNORE INTO reports (post_id, ip_hash, created_at) SELECT id, ?2, ?3 FROM posts WHERE id = ?1",
+				)
+					.bind(id, ipHash, Date.now())
+					.run();
+				if (added.meta.changes > 0) {
+					await env.DB.prepare(
+						"UPDATE posts SET reports = reports + 1, hidden = CASE WHEN reports + 1 >= ?2 THEN 1 ELSE hidden END WHERE id = ?1",
+					)
+						.bind(id, REPORTS_TO_HIDE)
+						.run();
+				}
+				return json({ ok: true });
+			}
+
+			return fail(404, "Tidak ditemukan.");
+		} catch (error) {
+			console.error(error);
+			return fail(500, "Server sedang bermasalah. Coba lagi sebentar.");
+		}
+	},
+} satisfies ExportedHandler<Env>;
+
+function clean(value: unknown) {
+	return typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
+}
+
+/** Keep personal data and spam out: phone numbers, e-mail addresses and links. */
+function blockedContent(text: string) {
+	const digits = text.replace(/[\s.\-()]/g, "");
+	if (/(\+?62|0)8\d{7,11}/.test(digits)) return "Jangan tulis nomor telepon.";
+	if (/[^\s@]+@[^\s@]+\.[a-z]{2,}/i.test(text))
+		return "Jangan tulis alamat e-mail.";
+	if (
+		/https?:\/\/|www\.|\b[a-z0-9-]+\.(com|id|net|org|co|me|ly|io)\b/i.test(text)
+	)
+		return "Tautan tidak boleh.";
+	return null;
+}
+
+async function hash(salt: string, value: string) {
+	const bytes = await crypto.subtle.digest(
+		"SHA-256",
+		new TextEncoder().encode(`${salt}:${value}`),
+	);
+	return [...new Uint8Array(bytes)]
+		.map((b) => b.toString(16).padStart(2, "0"))
+		.join("");
+}
+
+/** Same device, same pseudonym: e.g. "kucing-oranye-27". */
+function handleFor(authorHash: string) {
+	const n = Number.parseInt(authorHash.slice(0, 8), 16);
+	return `${ADJECTIVES[n % 16]}-${NOUNS[(n >>> 4) % 16]}-${(n >>> 8) % 100}`;
+}
