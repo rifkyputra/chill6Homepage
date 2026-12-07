@@ -1,5 +1,4 @@
 import { Link } from "@tanstack/react-router";
-import { STORIES_URL } from "@/lib/catalog";
 import { whatsappLink } from "@/lib/whatsapp-config";
 
 const link = "text-ink-500 transition-colors hover:text-paper";
@@ -15,9 +14,9 @@ export default function Footer() {
 					<Link to="/topup" className={link}>
 						Top-up
 					</Link>
-					<a href={STORIES_URL} className={link}>
+					<Link to="/cerita" className={link}>
 						Cerita
-					</a>
+					</Link>
 					<Link to="/games" className={link}>
 						Games
 					</Link>

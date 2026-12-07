@@ -3,7 +3,7 @@ import { useState } from "react";
 import { type Highlight, HighlightRail } from "@/components/highlight-rail";
 import { ProductCard } from "@/components/product-card";
 import { RollText } from "@/components/roll-text";
-import { CATALOG, STORIES, STORIES_URL } from "@/lib/catalog";
+import { CATALOG, STORIES } from "@/lib/catalog";
 
 export const Route = createFileRoute("/")({
 	component: Home,
@@ -22,7 +22,7 @@ const HIGHLIGHTS: Highlight[] = [
 		tag: "Cerita",
 		title: "Kembalian",
 		meta: "Meja kasir · 5 akhir",
-		href: `${STORIES_URL}kembalian/`,
+		href: "/cerita/kembalian",
 		bg: "var(--color-coral)",
 		fg: "var(--color-ink-950)",
 	},
@@ -46,7 +46,7 @@ const HIGHLIGHTS: Highlight[] = [
 		tag: "Cerita",
 		title: "Narik Malam",
 		meta: "Aplikasi driver · 5 akhir",
-		href: `${STORIES_URL}narik-malam/`,
+		href: "/cerita/narik-malam",
 		bg: "var(--color-ink-800)",
 		fg: "var(--color-paper)",
 	},
@@ -62,7 +62,7 @@ const HIGHLIGHTS: Highlight[] = [
 		tag: "Cerita",
 		title: "Nomor Tak Dikenal",
 		meta: "Chat · 4 akhir",
-		href: `${STORIES_URL}nomor-tak-dikenal/`,
+		href: "/cerita/nomor-tak-dikenal",
 		bg: "var(--color-coral)",
 		fg: "var(--color-ink-950)",
 	},
@@ -108,7 +108,7 @@ function Home() {
 						kind="Cerita baru"
 						title="Nomor Tak Dikenal"
 						category="Cerita"
-						href={`${STORIES_URL}nomor-tak-dikenal/`}
+						href={"/cerita/nomor-tak-dikenal"}
 					/>
 					<NewCard
 						kind="Game baru"
@@ -216,9 +216,10 @@ function RoomPane({ room }: { room: Room }) {
 			<div>
 				<div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-2">
 					{STORIES.map((s) => (
-						<a
+						<Link
 							key={s.slug}
-							href={`${STORIES_URL}${s.slug}/`}
+							to="/cerita/$slug"
+							params={{ slug: s.slug }}
 							className="flex flex-col justify-between gap-8 rounded-card bg-ink-800 p-4 transition-colors hover:bg-ink-700"
 						>
 							<span className="h-1 w-8 rounded-full bg-coral" />
@@ -228,15 +229,15 @@ function RoomPane({ room }: { room: Room }) {
 								</span>
 								<span className="font-mono text-ink-500 text-xs">{s.meta}</span>
 							</span>
-						</a>
+						</Link>
 					))}
 				</div>
-				<a
-					href={STORIES_URL}
+				<Link
+					to="/cerita"
 					className="mt-4 inline-block font-mono text-sun text-xs"
 				>
-					Buka story.chill6.space →
-				</a>
+					Semua cerita →
+				</Link>
 			</div>
 		);
 	}

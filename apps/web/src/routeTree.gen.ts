@@ -13,6 +13,8 @@ import { Route as UlasanRouteImport } from './routes/ulasan'
 import { Route as TopupRouteImport } from './routes/topup'
 import { Route as GamesRouteImport } from './routes/games'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as CeritaIndexRouteImport } from './routes/cerita.index'
+import { Route as CeritaSlugRouteImport } from './routes/cerita.$slug'
 
 const UlasanRoute = UlasanRouteImport.update({
   id: '/ulasan',
@@ -34,18 +36,32 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CeritaIndexRoute = CeritaIndexRouteImport.update({
+  id: '/cerita/',
+  path: '/cerita/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CeritaSlugRoute = CeritaSlugRouteImport.update({
+  id: '/cerita/$slug',
+  path: '/cerita/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/games': typeof GamesRoute
   '/topup': typeof TopupRoute
   '/ulasan': typeof UlasanRoute
+  '/cerita/$slug': typeof CeritaSlugRoute
+  '/cerita': typeof CeritaIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/games': typeof GamesRoute
   '/topup': typeof TopupRoute
   '/ulasan': typeof UlasanRoute
+  '/cerita/$slug': typeof CeritaSlugRoute
+  '/cerita': typeof CeritaIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -53,13 +69,22 @@ export interface FileRoutesById {
   '/games': typeof GamesRoute
   '/topup': typeof TopupRoute
   '/ulasan': typeof UlasanRoute
+  '/cerita/$slug': typeof CeritaSlugRoute
+  '/cerita/': typeof CeritaIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/games' | '/topup' | '/ulasan'
+  fullPaths: '/' | '/games' | '/topup' | '/ulasan' | '/cerita/$slug' | '/cerita'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/games' | '/topup' | '/ulasan'
-  id: '__root__' | '/' | '/games' | '/topup' | '/ulasan'
+  to: '/' | '/games' | '/topup' | '/ulasan' | '/cerita/$slug' | '/cerita'
+  id:
+    | '__root__'
+    | '/'
+    | '/games'
+    | '/topup'
+    | '/ulasan'
+    | '/cerita/$slug'
+    | '/cerita/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -67,6 +92,8 @@ export interface RootRouteChildren {
   GamesRoute: typeof GamesRoute
   TopupRoute: typeof TopupRoute
   UlasanRoute: typeof UlasanRoute
+  CeritaSlugRoute: typeof CeritaSlugRoute
+  CeritaIndexRoute: typeof CeritaIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -99,6 +126,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/cerita/': {
+      id: '/cerita/'
+      path: '/cerita'
+      fullPath: '/cerita'
+      preLoaderRoute: typeof CeritaIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/cerita/$slug': {
+      id: '/cerita/$slug'
+      path: '/cerita/$slug'
+      fullPath: '/cerita/$slug'
+      preLoaderRoute: typeof CeritaSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -107,6 +148,8 @@ const rootRouteChildren: RootRouteChildren = {
   GamesRoute: GamesRoute,
   TopupRoute: TopupRoute,
   UlasanRoute: UlasanRoute,
+  CeritaSlugRoute: CeritaSlugRoute,
+  CeritaIndexRoute: CeritaIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -1,5 +1,4 @@
 import { Link } from "@tanstack/react-router";
-import { STORIES_URL } from "@/lib/catalog";
 import { RollText } from "./roll-text";
 
 const pill =
@@ -16,9 +15,9 @@ export default function Header() {
 					<Link to="/topup" className={`${pill} [&.active]:bg-ink-800`}>
 						<RollText>Top-up</RollText>
 					</Link>
-					<a href={STORIES_URL} className={pill}>
+					<Link to="/cerita" className={`${pill} [&.active]:bg-ink-800`}>
 						<RollText>Cerita</RollText>
-					</a>
+					</Link>
 					<Link to="/games" className={`${pill} [&.active]:bg-ink-800`}>
 						<RollText>Games</RollText>
 					</Link>
