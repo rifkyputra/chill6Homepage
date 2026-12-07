@@ -1,0 +1,32 @@
+name: Journal API checks
+on:
+  pull_request:
+    paths:
+      - 'workers/journal-api/**'
+      - '.github/workflows/journal-api-check.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'workers/journal-api/**'
+      - '.github/workflows/journal-api-check.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: workers/journal-api
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.0'
+          cache: npm
+          cache-dependency-path: workers/journal-api/package-lock.json
+      - run: npm ci
+      - run: npm run check-types
+      - run: npm test
+      - run: npm run build
+      - run: npm run smoke

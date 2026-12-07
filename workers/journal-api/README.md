@@ -1,0 +1,158 @@
+# Chill6 journal API
+
+Private journaling backend. Dedicated Cloudflare Worker, D1 and private R2; independent from `workers/ulasan-api`. The separately built React UI is live at `https://chill6.space/jurnal`; its implementation/deployment receipt is in the [UI plan](../../docs/superpowers/plans/2026-12-05-journaling-ui.md).
+
+Product/privacy contract: [approved design](../../docs/superpowers/specs/2026-12-04-journaling-backend-design.md). Delivery sequence: [backend plan](../../docs/superpowers/plans/2026-12-04-journaling-backend.md).
+
+## Boundaries
+
+- `identity`: official Better Auth username plugin, password hashing and persisted sessions through the minimal entrypoint and Drizzle D1 adapter. No social/email login, account linking or test-login endpoint. Cookie cache is disabled, so revocation applies on the next request.
+- `journals`: personal/shared books, ownership, members, targeted invitations. A personal book has exactly one owner and no members; only one live personal book per user.
+- `entries`: author-private drafts, explicit publishing, revision CAS, document V1, timeline, SQL-authorized FTS5 search and bounded calendar counts.
+- `media`: entry-owned images, upload claims, authorized streaming and recoverable cleanup. R2 keys never leave the backend.
+- `preferences`: viewer theme, independent of authored document style.
+- `http`: bounded input, exact-origin CORS, errors and shared D1 abuse counters. No generic repository or remote-service abstraction.
+
+Authorization is present in the final SQL statement, not only an earlier lookup. Multi-statement invitation acceptance uses a D1 batch: a constraint failure rolls back; the immediate membership insert is also guarded by `changes()=1` because a zero-row UPDATE is not an error.
+
+## Run and verify
+
+This Worker owns its npm lockfile; the frontend's Bun workspace is unchanged. Node 24.22.0 is pinned locally for the installed `cf` release.
+
+```sh
+npm ci
+npm run check-types
+npm test
+npm run build
+npm run smoke
+```
+
+`build` targets staging using the native Cloudflare Vite builder. Vitest has separate configuration so deployment plugins cannot change the Node/Miniflare test environment. Tests use real local workerd, D1 and R2, not an in-memory SQL mock.
+
+Development-tool patch overrides keep Miniflare's pinned `sharp`, `undici` and `ws` dependencies on security-fixed releases. Esbuild is pinned to 0.28.2. Remove the overrides only when the upstream lock resolves equivalent patched versions and the real-runtime checks still pass; do not apply the audit tool's suggested downgrade of `cf`.
+
+`smoke` starts an isolated local runtime and calls its actual TCP HTTP listener. Three synthetic users register with random passwords, sign out and sign back in through the real Better Auth handler. It refuses a non-loopback listener. It covers private/shared books, targeted invitations, draft privacy, image upload/publication, search, concurrent edits, membership removal, session revocation and the actual scheduled cleanup handler. When `BB_THREAD_STORAGE` is set, results are saved as `journal-smoke.json`; passwords, cookies and invite tokens are never printed.
+
+Path-scoped CI runs install, types, tests, build and HTTP smoke without deployment credentials. It never deploys. The existing frontend workflow is unchanged.
+
+## HTTP contract
+
+All `/v1` routes require a live session with a username. Browser clients must use `credentials: 'include'`. Every mutation, including auth, requires the exact configured `Origin`. All responses, including Better Auth, errors, media and conditional responses, are private/no-store. CORS never uses a wildcard.
+
+JSON is at most 300 KiB before parsing; auth bodies at most 32 KiB. Unknown JSON fields are rejected. Dates are valid `YYYY-MM-DD`; timezones must be recognized IANA names, not numeric offsets. Timestamps in responses are epoch milliseconds.
+
+| Method | Path | Input / behavior |
+|---|---|---|
+| GET | `/health` | Liveness only; not proof that authentication or migrations are ready |
+| POST | `/api/auth/sign-up/username` | Strict `{username,password}`; creates an account and session |
+| POST | `/api/auth/sign-in/username` | Better Auth username/password login |
+| GET | `/api/auth/get-session` | Better Auth session envelope |
+| POST | `/api/auth/sign-out` | Revoke the current session |
+| POST | `/api/auth/change-password` | `{currentPassword,newPassword,revokeOtherSessions:true}` to invalidate other sessions |
+| GET | `/v1/me` | Current user and viewer preferences |
+| PATCH | `/v1/me/preferences` | Optional `theme: system/light/dark`, `palette: neutral/rose/sage`; at least one required |
+| GET/POST | `/v1/journals` | Paginated books; create `{id,kind:personal/shared,title}` |
+| GET/PATCH/DELETE | `/v1/journals/:id` | Read; owner rename `{title}` or owner delete with current revision |
+| GET | `/v1/journals/:id/members` | Paginated non-owner members plus separate `owner`; no member emails |
+| DELETE | `/v1/journals/:id/members/:userId` | Owner removes a member, or member leaves; owner cannot leave |
+| GET/POST | `/v1/journals/:id/invites` | Owner-only pending list; create `{username}` for an existing account, raw token returned once |
+| DELETE | `/v1/journals/:id/invites/:inviteId` | Owner revocation; does not remove an already accepted member |
+| POST | `/v1/invites/accept` | `{token}`; matching current immutable username only |
+| GET/POST | `/v1/journals/:id/entries` | Paginated timeline; create `{id,title,entryDate,timezone,document}` as draft |
+| POST | `/v1/journals/:id/entries/search` | `{query,from?,to?,limit?,cursor?}`; query stays out of URL logs |
+| POST | `/v1/journals/:id/entries/calendar` | `{from,to,query?}`; inclusive 1–42 civil days; returns `{days:[{date,count}]}` in ascending date order |
+| GET/PUT/DELETE | `/v1/entries/:id` | Read; author full replacement `{title,entryDate,timezone,document}` or delete with revision |
+| POST | `/v1/entries/:id/publish` | No body or `{}`; publish saved content using current revision |
+| POST | `/v1/entries/:id/media` | No body or `{}`; author reserves `{id,expiresAt}` |
+| PUT | `/v1/media/:id/content` | Raw JPEG/PNG/WebP body; matching Content-Type, maximum 10 MiB |
+| GET/HEAD | `/v1/media/:id/content` | Authorized image stream; single byte range and conditional HTTP supported |
+| DELETE | `/v1/media/:id` | Author marks an unreferenced asset for cleanup; a saved reference returns 409 |
+
+Create book/entry IDs are client UUIDs. A retry returns the existing permitted resource without overwriting it (200 instead of 201); another user's or tombstoned ID is a generic conflict. A personal-book create with a different new ID returns the existing live personal book.
+
+Book rename/delete and entry replace/publish/delete require a quoted revision, e.g. `If-Match: "3"`. Responses expose `ETag`. Missing precondition is 428, malformed input 400, stale authorized revision 412, forbidden action on visible content 403, and invisible/missing resource 404. A lost race never returns success. Error shape: `{error:{code,message,requestId}}`; clients should branch on `code`, not localized prose.
+
+All lists use `{items,nextCursor}`; default 20, maximum 50. Book/member/invite order is descending timestamp then ID. Entry order is descending `entryDate` then ID, with inclusive `from`/`to`. Cursors are opaque and scope-bound to actor/book/list/query/filter. They are not authorization tokens or a snapshot across date edits. Summaries contain excerpts, not full documents. Search accepts 1–100 Unicode characters and at most 8 whitespace-separated literal terms; FTS operators are not executable syntax.
+
+Calendar counts use the same final-SQL access predicate and literal FTS terms as the timeline, grouping by `entryDate`, never publication time. They include all authorized matching entries regardless of content pagination, omit zero-count dates, and return no titles, content or author identities. Deleted books and non-members receive 404; another author's drafts never contribute. No schema migration is required.
+
+Invites are 256-bit random tokens, stored only as SHA-256 digests, single-use, seven-day expiry. Do not log or put their raw tokens in query strings. Joining exposes all published history; the owner still cannot read another author's draft. Leaving/removal immediately revokes even the removed author's access, while published contributions remain attributed and visible to remaining members. A consumed invite cannot re-add a removed member.
+
+Usernames are trimmed/lowercased, ASCII letters/digits/underscore, 3–30 characters, unique and immutable. Passwords are 12–128 characters and hashed by Better Auth's built-in scrypt implementation; no custom or weakened hashing. Registration supplies Better Auth's required email field internally as `<username>@journal.invalid`, with `emailVerified=false`. It is not a contact address or identity proof. Public email/social registration, email login, username changes, self-deletion and email/password-reset routes are unavailable. **There is no self-service forgotten-password recovery in this username-only mode; users must retain their password.** A signed-in user can change it with the current password.
+
+Migration `0007_username_auth.sql` adds the unique/immutable username and renames the invitation target. It revokes old pending email invitations rather than reinterpreting them. Staging had zero users/invitations before this migration; no legacy accounts required migration.
+
+## Document V1
+
+The authoritative closed schema is `src/entries/document.ts`:
+
+- `schemaVersion: 1`.
+- `style.paper`: `plain`, `warm`, `rose`, `sage`; `style.font`: `sans`, `serif`, `handwritten`.
+- Flat blocks: `paragraph {text}`, `heading {level:1|2|3,text}`, `quote {text}`, `image {assetId,caption}`, `divider`, `sticker {stickerId:heart|star|flower|sparkle}`; each also has `type`.
+- Maximum 200 blocks, 50,000 Unicode code points across text/captions, 256 KiB serialized UTF-8, 20 distinct images, 500 code points per caption and 160 per title. Book titles are 1–80 code points.
+- No raw HTML, external image URLs, arbitrary attributes, nested blocks or executable content.
+- Publishing requires a nonblank title and text or an image. Empty drafts are allowed. Already-published content cannot be replaced with empty content.
+- Image references must be ready and owned by the same entry in the atomic entry write. Destination and author are immutable.
+
+## Media, deletion and capacity
+
+Upload states are `uploading → ready` or `deleting`. Reservations expire after one hour; an unreferenced ready upload becomes cleanup-eligible after 24 hours. At most 20 outstanding asset rows occupy an entry, including rows waiting for deletion. Ready objects cannot be overwritten. Uploader-only previews do not grant a shared-book owner access to unsaved images. Shared readers need both a visible published entry and a saved image reference.
+
+Validation checks MIME/signature agreement, positive dimensions and complete JPEG/PNG/WebP containers using `image-size` for dimensions. It is not full raster decoding, malware scanning or EXIF stripping. Known-length uploads allocate their stated size; unknown-length streams are bounded to 10 MiB. Limits apply to bytes read, not just the declared length.
+
+Deleting an entry/book hides it immediately. The hourly scheduled handler processes at most 100 objects, deleting R2 before metadata, then bounded batches of empty tombstoned entries/invites/members/books. Failed object deletion retains durable state. It also removes at most 100 expired request counters and 100 old auth-rate counters per invocation. Large books purge across multiple runs, not in one transaction.
+
+An interrupted upload retains a deleting row while its writer's marker exists. Elapsed time cannot prove a delayed R2 PUT is impossible. The marker snapshot prevents late-write/metadata-removal races; retry rotation avoids starving later objects. A permanently interrupted writer can retain a tracked tombstone indefinitely. Operators must not clear these markers simply because they are old.
+
+Limits are shared through D1, not per-isolate memory: 60 authenticated writes/minute/user, 10 invitations/hour/user and 20 media reservations/hour/user across books/entries. Search and calendar summaries are reads despite using POST; navigating dates does not consume the publication write allowance. Better Auth uses its database-backed limiter: configured general 60/minute/IP/path plus the package's stricter sensitive-endpoint policies. In Cloudflare only `CF-Connecting-IP` is trusted.
+
+D1 remains a single writer. Storage ceilings and any load targets must be validated against the actual account plan; local correctness tests are not capacity evidence. No Redis, queue or service split is needed for the present contract.
+
+## Environments and deployment
+
+| Mode | Worker | D1 | Private R2 | API |
+|---|---|---|---|---|
+| staging | `chill6-journal-api-staging` | `chill6-journal-staging` | `chill6-journal-private-staging` | `https://journal-api-staging.chill6.space` |
+| production | `chill6-journal-api` | `chill6-journal` | `chill6-journal-private` | `https://journal-api.chill6.space` |
+
+The configured browser origin is exactly `https://chill6.space`. `workers.dev` is disabled. No public R2 domain/r2.dev access should be enabled. Invocation logs and traces are disabled; query strings are redacted. Application error logs contain only a generated request ID and stable code, never journal text, email, cookies, tokens, raw requests or exceptions.
+
+Required secret: `BETTER_AUTH_SECRET` (cryptographically random, at least 32 characters). Keep its value in a private credential store, never repository files or command arguments. Username/password mode requires no Google client or email-provider credentials.
+
+Deployment commands were discovered from this installed `cf` CLI. First inspect its help if the pinned release changes. Apply migrations to the explicit D1 UUID for the intended environment before deploying:
+
+```sh
+npx cf d1 migrations apply DATABASE_UUID --dir ./migrations
+npm run deploy -- --secrets-file /private/path/to/staging-secrets.json
+npm run deploy:production -- --secrets-file /private/path/to/production-secrets.json
+```
+
+`deploy` defaults to staging. Production is a separate explicit script. The native config resolves bindings by environment-specific resource name; never point staging at production storage. A secrets JSON file contains only secret names/values to upload. Existing secrets not included are preserved by the CLI.
+
+Before production accepts real memories: complete actual browser-cookie signup/login/logout, deployed membership/media revocation, account-capacity confirmation, isolated D1 restore, independently restorable private R2 backup/retention and a restore drill. Do not weaken password hashing to fit a plan's CPU allowance or claim recovery from a health check. A successful `/health` is not release acceptance.
+
+Rollback restores the previous compatible Worker version while preserving journal storage. Keep schema changes additive; do not roll back by deleting D1 or R2. D1 recovery alone does not back up images. Future frontend work must exclude journal routes/data from PWA caches, clear in-memory data on logout and preserve unsaved text across 412 conflicts.
+
+### Deployment receipt — 2026-12-04
+
+Staging is live at `https://journal-api-staging.chill6.space`, version `76d11ebd-e4b1-42be-a48c-6dbd127b2791`, with seven migrations. Username cutover passed 124 tests, typecheck, native build and actual HTTP/scheduled smoke. Chromium from the real web origin verified signup, password login/rejection, logout/revocation and secure host-only cookies. Deployed HTTPS smoke verified private/shared access, R2 bytes, publish, search, conflicts, removal/HEAD/Range revocation and deletion. Synthetic accounts/books/image were removed.
+
+The initial production D1 attempt failed with 403/code 7406 (ten-database account limit). That provisioning blocker was resolved on 2026-12-05 by the specifically authorized deletion of `cobat4`, after a private SQL backup and successful local restore/integrity check. No other existing database or subscription was changed.
+
+### Production retry receipt — 2026-12-05
+
+Production API is live at `https://journal-api.chill6.space`, Worker version `4253c29f-f783-412f-8639-0165066b3374`. Its separate APAC D1 is `b81c4246-2d18-4c8a-b29d-06795cb843f1` (`chill6-journal`), with seven migrations and replication disabled. Private R2 `chill6-journal-private` has managed public access disabled and no custom domains. Its signing secret is separate from staging and was not logged.
+
+Fresh verification passed: 124 tests, typecheck, actual local HTTP/scheduled smoke, native production build, production HTTPS signup/password login/logout, personal/shared isolation, targeted invitations, draft/image publication, exact R2 bytes, search, concurrent revision conflict, membership revocation including HEAD/Range, and deletion. Chromium from `chill6.space` confirmed host-only Secure HttpOnly SameSite=Lax cookies, password rejection and immediate logout revocation. Synthetic accounts/books/image were removed.
+
+This completes the requested database deletion and backend deployment retry, not full operational acceptance. The original 10,000-entry/20-client load, isolated journal D1 recovery, and independent R2 backup/retention/restore gates remain open. The `cobat4` backup check is not a journal disaster-recovery receipt. No journaling frontend, billing upgrade, commit or push was performed.
+
+### Frontend integration receipt — 2026-12-05
+
+The existing GitHub Pages site now includes `/jurnal`: username/password login, personal/shared book management, V1 document editing, private photo upload, explicit publication, revision conflicts, search/date pagination, targeted invitations/membership, viewer preferences and password change. No API code or backend deployment changed in this frontend slice. UI build/type checks and real-browser verification passed; operational load and journal recovery gates above remain open.
+
+### Calendar release receipt — 2026-12-05
+
+Daily, Monday-first weekly, monthly and grouped agenda views are live at `/jurnal`. The new bounded calendar endpoint shares timeline authorization and literal search semantics, counts beyond pagination, and does not consume the publication write allowance. No migration or dependency change.
+
+128 backend tests, four frontend date tests, both typechecks/builds, actual local HTTP smoke, staging HTTPS and production Chromium checks passed. Staging Worker: `1c693315-9d0e-495b-8d75-fa9133755c6c`; production: `2964ee6e-61ea-4e01-ac70-f10ef3eec136`. Frontend artifact `869e4caa4a152bc2ada069f8cf1e55eadef4159c`, Pages run `47521516779`. Synthetic fixtures were removed from both environments. The [calendar plan and receipt](../../docs/superpowers/plans/2026-12-05-journal-calendar.md) records browser race/failure/pagination proof and the unchanged operational load/recovery limitations.

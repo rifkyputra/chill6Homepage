@@ -1,0 +1,9 @@
+CREATE TABLE entries (id TEXT PRIMARY KEY NOT NULL, journal_id TEXT NOT NULL REFERENCES journals(id), author_id TEXT NOT NULL REFERENCES user(id), state TEXT NOT NULL DEFAULT 'draft' CHECK (state IN ('draft','published')), title TEXT NOT NULL, entry_date TEXT NOT NULL, timezone TEXT NOT NULL, document_json TEXT NOT NULL CHECK (json_valid(document_json)), content_text TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1), created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, published_at INTEGER, deleted_at INTEGER, CHECK ((state = 'draft' AND published_at IS NULL) OR (state = 'published' AND published_at IS NOT NULL)));
+CREATE INDEX entries_journal_date ON entries(journal_id,entry_date DESC,id DESC);
+CREATE INDEX entries_journal_author_state ON entries(journal_id,author_id,state);
+CREATE INDEX entries_deleted ON entries(deleted_at) WHERE deleted_at IS NOT NULL;
+CREATE TRIGGER entries_immutable_ownership BEFORE UPDATE OF journal_id,author_id ON entries WHEN NEW.journal_id != OLD.journal_id OR NEW.author_id != OLD.author_id BEGIN SELECT RAISE(ABORT,'Entry destination and author are immutable'); END;
+CREATE VIRTUAL TABLE entries_fts USING fts5(title,content_text,tokenize='unicode61');
+CREATE TRIGGER entries_fts_insert AFTER INSERT ON entries WHEN NEW.deleted_at IS NULL BEGIN INSERT INTO entries_fts(rowid,title,content_text) VALUES (NEW.rowid,NEW.title,NEW.content_text); END;
+CREATE TRIGGER entries_fts_update AFTER UPDATE OF title,content_text,deleted_at ON entries BEGIN DELETE FROM entries_fts WHERE rowid = OLD.rowid; INSERT INTO entries_fts(rowid,title,content_text) SELECT NEW.rowid,NEW.title,NEW.content_text WHERE NEW.deleted_at IS NULL; END;
+CREATE TRIGGER entries_fts_delete AFTER DELETE ON entries BEGIN DELETE FROM entries_fts WHERE rowid = OLD.rowid; END;

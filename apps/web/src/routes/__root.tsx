@@ -2,6 +2,7 @@ import {
 	createRootRouteWithContext,
 	HeadContent,
 	Outlet,
+	useRouterState,
 } from "@tanstack/react-router";
 import Footer from "@/components/footer";
 import Header from "@/components/header";
@@ -24,6 +25,8 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
 });
 
 function RootComponent() {
+	const journal = useRouterState({ select: state => state.location.pathname.replace(/\/$/, "") === "/jurnal" });
+	if (journal) return <><HeadContent /><main><Outlet /></main></>;
 	return (
 		<>
 			<HeadContent />

@@ -1,0 +1,16 @@
+CREATE TABLE journals (id TEXT PRIMARY KEY NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('personal','shared')), owner_id TEXT NOT NULL REFERENCES user(id), title TEXT NOT NULL CHECK (length(trim(title)) BETWEEN 1 AND 80), revision INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1), created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, deleted_at INTEGER);
+CREATE UNIQUE INDEX journals_one_live_personal ON journals(owner_id) WHERE kind='personal' AND deleted_at IS NULL;
+CREATE INDEX journals_owner_kind_live ON journals(owner_id,kind,deleted_at);
+CREATE INDEX journals_owner_order ON journals(owner_id,created_at DESC,id DESC) WHERE deleted_at IS NULL;
+CREATE INDEX journals_live_order ON journals(created_at DESC,id DESC) WHERE deleted_at IS NULL;
+CREATE TABLE journal_members (journal_id TEXT NOT NULL REFERENCES journals(id), user_id TEXT NOT NULL REFERENCES user(id), joined_at INTEGER NOT NULL, PRIMARY KEY (journal_id,user_id));
+CREATE INDEX journal_members_user ON journal_members(user_id,journal_id);
+CREATE INDEX journal_members_order ON journal_members(journal_id,joined_at DESC,user_id DESC);
+CREATE TABLE journal_invites (id TEXT PRIMARY KEY NOT NULL, journal_id TEXT NOT NULL REFERENCES journals(id), invited_email_normalized TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE CHECK (length(token_hash)=64), expires_at INTEGER NOT NULL, revoked_at INTEGER, accepted_at INTEGER, accepted_by TEXT REFERENCES user(id), created_at INTEGER NOT NULL, CHECK ((accepted_at IS NULL AND accepted_by IS NULL) OR (accepted_at IS NOT NULL AND accepted_by IS NOT NULL)));
+CREATE INDEX journal_invites_expiry ON journal_invites(journal_id,expires_at);
+CREATE INDEX journal_invites_pending_order ON journal_invites(journal_id,created_at DESC,id DESC) WHERE revoked_at IS NULL AND accepted_at IS NULL;
+CREATE TRIGGER journals_immutable_identity BEFORE UPDATE OF kind,owner_id,id ON journals WHEN NEW.kind<>OLD.kind OR NEW.owner_id<>OLD.owner_id OR NEW.id<>OLD.id BEGIN SELECT RAISE(ABORT,'journal identity is immutable'); END;
+CREATE TRIGGER journal_members_shared_insert BEFORE INSERT ON journal_members WHEN NOT EXISTS (SELECT 1 FROM journals WHERE id=NEW.journal_id AND kind='shared' AND deleted_at IS NULL AND owner_id<>NEW.user_id) BEGIN SELECT RAISE(ABORT,'membership requires a live shared book and non-owner'); END;
+CREATE TRIGGER journal_members_shared_update BEFORE UPDATE OF journal_id,user_id ON journal_members WHEN NOT EXISTS (SELECT 1 FROM journals WHERE id=NEW.journal_id AND kind='shared' AND deleted_at IS NULL AND owner_id<>NEW.user_id) BEGIN SELECT RAISE(ABORT,'membership requires a live shared book and non-owner'); END;
+CREATE TRIGGER journal_invites_shared_insert BEFORE INSERT ON journal_invites WHEN NOT EXISTS (SELECT 1 FROM journals WHERE id=NEW.journal_id AND kind='shared' AND deleted_at IS NULL) BEGIN SELECT RAISE(ABORT,'invitation requires a live shared book'); END;
+CREATE TRIGGER journal_invites_shared_update BEFORE UPDATE OF journal_id ON journal_invites WHEN NOT EXISTS (SELECT 1 FROM journals WHERE id=NEW.journal_id AND kind='shared' AND deleted_at IS NULL) BEGIN SELECT RAISE(ABORT,'invitation requires a live shared book'); END;

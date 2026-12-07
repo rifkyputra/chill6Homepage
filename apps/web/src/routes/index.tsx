@@ -68,7 +68,7 @@ const HIGHLIGHTS: Highlight[] = [
 	},
 ];
 
-const ROOMS = ["Top-up", "Cerita", "Games", "Ulasan"] as const;
+const ROOMS = ["Top-up", "Cerita", "Games", "Ulasan", "Jurnal"] as const;
 type Room = (typeof ROOMS)[number];
 
 function Home() {
@@ -87,11 +87,11 @@ function Home() {
 				</div>
 				<div className="max-w-[32ch]">
 					<p className="font-mono text-ink-500 text-xs">
-						( buka terus · tanpa akun )
+						( ruang publik tanpa akun · jurnal perlu login )
 					</p>
 					<p className="mt-2 text-ink-500 text-sm leading-relaxed">
 						Aplikasi premium dan top-up lewat WhatsApp, cerita yang kamu pilih
-						jalannya, mini games, dan ulasan tempat tanpa nama.
+						jalannya, mini games, ulasan tempat tanpa nama, dan jurnal pribadi.
 					</p>
 				</div>
 			</section>
@@ -128,11 +128,17 @@ function Home() {
 						category="Ulasan"
 						href="/ulasan"
 					/>
+					<NewCard
+						kind="Baru dibuka · perlu login"
+						title="Jurnal pribadi"
+						category="Jurnal"
+						href="/jurnal"
+					/>
 				</div>
 			</section>
 
 			<section className="mt-3 rounded-panel bg-ink-900 p-6">
-				<SectionHead title="Ruang" label="( 04 )" />
+				<SectionHead title="Ruang" label="( 05 )" />
 				<fieldset className="no-scrollbar mb-4 flex min-w-0 gap-1 overflow-x-auto">
 					<legend className="sr-only">Pilih ruang</legend>
 					{ROOMS.map((r) => (
@@ -260,6 +266,19 @@ function RoomPane({ room }: { room: Room }) {
 			</div>
 		);
 	}
+	if (room === "Jurnal") {
+		return (
+			<div className="rounded-card bg-ink-800 p-4">
+				<p className="font-semibold">Tempat untuk tulisanmu</p>
+				<p className="mt-1 max-w-prose text-ink-500 text-sm">
+					Masuk dengan akun untuk menulis di buku pribadi atau buku bersama
+					orang yang kamu undang. Draf hanya bisa dibaca penulisnya; tulisan
+					yang diterbitkan di buku bersama bisa dibaca anggotanya.
+				</p>
+				<MoreLink to="/jurnal">Buka jurnal</MoreLink>
+			</div>
+		);
+	}
 	return (
 		<div className="rounded-card bg-ink-800 p-4">
 			<p className="font-semibold">Ulasan tempat</p>
@@ -276,12 +295,12 @@ function MoreLink({
 	to,
 	children,
 }: {
-	to: "/topup" | "/ulasan";
+	to: "/topup" | "/ulasan" | "/jurnal";
 	children: string;
 }) {
 	return (
 		<Link to={to} className="mt-4 inline-block font-mono text-sun text-xs">
-			{children} →
+			<RollText>{children}</RollText> →
 		</Link>
 	);
 }

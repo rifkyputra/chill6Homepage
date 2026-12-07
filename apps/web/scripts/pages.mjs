@@ -1,5 +1,5 @@
 // After `vite build`: write one static HTML file per route so GitHub Pages answers
-// /topup, /cerita, /games and /ulasan with 200 (it serves <route>.html for extensionless paths)
+// /topup, /cerita, /games, /ulasan and /jurnal with 200 (it serves <route>.html for extensionless paths)
 // instead of the 404.html fallback. Each copy gets its own title, description and canonical URL.
 import { readFileSync, writeFileSync } from "node:fs";
 
@@ -9,7 +9,7 @@ const PAGES = {
 		path: "/",
 		title: "chill6 · top-up, cerita, games",
 		description:
-			"Aplikasi premium dan top-up lewat WhatsApp, cerita interaktif, mini games, dan ulasan tempat tanpa nama.",
+			"Aplikasi premium dan top-up lewat WhatsApp, cerita interaktif, mini games, ulasan tempat tanpa nama, dan jurnal pribadi dengan login.",
 	},
 	topup: {
 		path: "/topup",
@@ -35,6 +35,13 @@ const PAGES = {
 		description:
 			"Timeline pengalaman orang di suatu tempat, ditulis tanpa nama, lengkap dengan foto dan video.",
 	},
+	jurnal: {
+		path: "/jurnal",
+		title: "Jurnal pribadi · chill6",
+		description:
+			"Masuk untuk menulis di buku pribadi atau buku bersama orang yang kamu undang. Draf hanya bisa dibaca penulisnya.",
+		private: true,
+	},
 	404: {
 		path: null,
 		title: "Halaman tidak ditemukan · chill6",
@@ -59,11 +66,23 @@ for (const [name, page] of Object.entries(PAGES)) {
 					`<link rel="canonical" href="${url}" />`,
 					`<meta property="og:url" content="${url}" />`,
 				]
-			: [`<meta name="robots" content="noindex" />`]),
+			: []),
+		...(page.private
+			? [`<meta name="robots" content="noindex, nofollow" />`]
+			: !url
+				? [`<meta name="robots" content="noindex" />`]
+				: []),
 	].join("\n    ");
 	writeFileSync(
 		`dist/${name}.html`,
-		template.replace("<title>chill6</title>", head),
+		template
+			.replace("<title>chill6</title>", head)
+			.replace(
+				"<head>",
+				page.private
+					? '<head>\n    <meta name="referrer" content="no-referrer" />'
+					: "<head>",
+			),
 	);
 }
 
@@ -72,7 +91,7 @@ writeFileSync(
 	`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${Object.values(
 		PAGES,
 	)
-		.filter((p) => p.path)
+		.filter((p) => p.path && !p.private)
 		.map((p) => `  <url><loc>${SITE}${p.path}</loc></url>`)
 		.join("\n")}\n</urlset>\n`,
 );
