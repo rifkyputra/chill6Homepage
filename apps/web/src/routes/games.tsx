@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
+import { BaristaRush } from "@/components/barista-rush";
 
 export const Route = createFileRoute("/games")({
 	component: Games,
@@ -81,8 +82,21 @@ function Games() {
 			<section className="px-3 pt-16 pb-8">
 				<p className="font-mono text-ink-500 text-xs">( mini games )</p>
 				<h1 className="mt-2 font-black text-[clamp(48px,10vw,112px)] leading-[0.85] tracking-[-0.07em]">
-					Refleks
+					Barista Rush
 				</h1>
+				<p className="mt-4 max-w-[48ch] text-ink-500 text-sm leading-relaxed">
+					Racik pesanan sebelum pelanggan kabur. Satu ronde 75 detik; skor
+					terbaik disimpan di perangkat ini saja.
+				</p>
+			</section>
+			{/* biome-ignore lint/correctness/useUniqueElementIds: link target for /games#barista, rendered once */}
+			<section id="barista" className="scroll-mt-28 rounded-panel bg-ink-900 p-3">
+				<BaristaRush />
+			</section>
+			<section className="px-3 pt-16 pb-8">
+				<h2 className="font-black text-[clamp(40px,8vw,88px)] leading-[0.85] tracking-[-0.07em]">
+					Refleks
+				</h2>
 				<p className="mt-4 max-w-[48ch] text-ink-500 text-sm leading-relaxed">
 					Seberapa cepat tanganmu? Skor terbaik disimpan di perangkat ini saja.
 				</p>

@@ -112,7 +112,7 @@ function Home() {
 					/>
 					<NewCard
 						kind="Game baru"
-						title="Refleks"
+						title="Barista Rush"
 						category="Games"
 						href="/games"
 					/>
@@ -259,10 +259,16 @@ function RoomPane({ room }: { room: Room }) {
 						Refleks
 					</span>
 				</Link>
-				<div className="flex flex-col justify-between gap-8 rounded-card bg-ink-800 p-4 text-ink-500">
-					<span className="font-mono text-xs">segera</span>
-					<span className="font-semibold">Game berikutnya</span>
-				</div>
+				<Link
+					to="/games"
+					hash="barista"
+					className="flex flex-col justify-between gap-8 rounded-card bg-sun p-4 text-ink-950"
+				>
+					<span className="font-mono text-xs">game baru</span>
+					<span className="font-extrabold text-2xl tracking-[-0.04em]">
+						Barista Rush
+					</span>
+				</Link>
 			</div>
 		);
 	}

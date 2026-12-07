@@ -25,9 +25,9 @@ const PAGES = {
 	},
 	games: {
 		path: "/games",
-		title: "Refleks · mini games chill6",
+		title: "Barista Rush & Refleks · mini games chill6",
 		description:
-			"Uji kecepatan tanganmu. Main langsung di browser, tanpa unduh.",
+			"Racik kopi sebelum pelanggan kabur, atau uji kecepatan tanganmu. Main langsung di browser, tanpa unduh.",
 	},
 	ulasan: {
 		path: "/ulasan",
