@@ -6,7 +6,11 @@
  * contain words that ad blockers hide.
  */
 
-import type { Marker, Map as MlMap } from "maplibre-gl";
+import type {
+	ExpressionSpecification,
+	Marker,
+	Map as MlMap,
+} from "maplibre-gl";
 import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./ulasan-map.css";
@@ -18,8 +22,8 @@ import type { Pin, Post } from "@/lib/ulasan-api";
 maplibregl.setWorkerUrl(workerUrl);
 
 const STYLE = "https://tiles.openfreemap.org/styles/dark";
-/** Indonesia, whole archipelago. */
-const HOME = { center: [118, -2.5] as [number, number], zoom: 3.4 };
+/** Jakarta: maps open here; pins elsewhere are a zoom-out away. */
+const HOME = { center: [106.8456, -6.2088] as [number, number], zoom: 10.5 };
 const PIN_ZOOM = 15;
 
 // chill6 tokens (src/index.css).
@@ -36,7 +40,14 @@ const INK = {
 const reducedMotion = () =>
 	window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/** Paint the OpenFreeMap "dark" style in chill6 colours. Unknown layers are left as they are. */
+const LABEL: ExpressionSpecification = [
+	"coalesce",
+	["get", "name:id"],
+	["get", "name:latin"],
+	["get", "name"],
+];
+
+/** Paint the OpenFreeMap "dark" style in chill6 colours with Indonesian labels. Unknown layers are left as they are. */
 function recolour(map: MlMap) {
 	const set = (layer: string, prop: string, value: string) => {
 		// biome-ignore lint/suspicious/noExplicitAny: paint keys vary by layer type
@@ -60,6 +71,11 @@ function recolour(map: MlMap) {
 			const major = /^place_(city|country|state)/.test(layer.id);
 			set(layer.id, "text-color", major ? INK.paper : INK[500]);
 			set(layer.id, "text-halo-color", INK[950]);
+			// Indonesian names where OSM has them ("Jawa Tengah", not "Central Java"),
+			// else the Latin-script name, else the local one. Refs (road numbers) stay.
+			const field = map.getLayoutProperty(layer.id, "text-field");
+			if (JSON.stringify(field ?? "").includes('"name'))
+				map.setLayoutProperty(layer.id, "text-field", LABEL);
 		}
 	}
 }
@@ -122,7 +138,7 @@ export function ReviewMap({
 	const pinned = posts.filter(hasPin);
 	const key = pinned.map((p) => p.id).join(",");
 
-	// Sync markers with the pinned posts and frame them.
+	// Sync markers with the pinned posts; the view stays where the reader is.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: key stands for pinned
 	useEffect(() => {
 		if (!map) return;
@@ -141,13 +157,6 @@ export function ReviewMap({
 					.addTo(map),
 			);
 		}
-		if (pinned.length === 1)
-			map.jumpTo({ center: [pinned[0].lng, pinned[0].lat], zoom: 13 });
-		else if (pinned.length > 1) {
-			const bounds = new maplibregl.LngLatBounds();
-			for (const p of pinned) bounds.extend([p.lng, p.lat]);
-			map.fitBounds(bounds, { padding: 48, maxZoom: 14, animate: false });
-		} else map.jumpTo(HOME);
 		setSelected(null);
 	}, [map, key]);
 
