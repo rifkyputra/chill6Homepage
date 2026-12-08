@@ -12,8 +12,8 @@ export const Route = createFileRoute("/")({
 const HIGHLIGHTS: Highlight[] = [
 	{
 		tag: "Top-up",
-		title: "Netflix",
-		meta: "Rp 55.000/bulan",
+		title: "YouTube Premium",
+		meta: "Mulai Rp 20.000/bulan",
 		href: "/topup",
 		bg: "var(--color-sun)",
 		fg: "var(--color-night)",
@@ -36,8 +36,8 @@ const HIGHLIGHTS: Highlight[] = [
 	},
 	{
 		tag: "Top-up",
-		title: "Spotify",
-		meta: "Rp 50.000/bulan",
+		title: "Apple Music",
+		meta: "Rp 30.000 / 3 bulan",
 		href: "/topup",
 		bg: "var(--color-paper)",
 		fg: "var(--color-ink-950)",
@@ -208,7 +208,7 @@ function RoomPane({ room }: { room: Room }) {
 			.slice(0, 4);
 		return (
 			<div>
-				<div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-2">
+				<div className="grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-2">
 					{featured.map((p) => (
 						<ProductCard key={p.id} product={p} />
 					))}

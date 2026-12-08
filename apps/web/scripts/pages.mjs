@@ -15,7 +15,7 @@ const PAGES = {
 		path: "/topup",
 		title: "Top-up · chill6",
 		description:
-			"Netflix, Spotify, Canva, Robux, pulsa, e-money, token PLN, dan tagihan. Pesan lewat WhatsApp.",
+			"Apple Music, YouTube Premium, Loklok, Canva Pro, CapCut, pulsa, e-money, token PLN, dan tagihan. Pesan lewat WhatsApp.",
 	},
 	cerita: {
 		path: "/cerita",
