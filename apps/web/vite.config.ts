@@ -36,6 +36,7 @@ export default defineConfig(({ command, mode }) => {
 					short_name: "chill6",
 					description: "Top-up, cerita, games, ulasan tempat, dan jurnal pribadi.",
 					theme_color: "#141212",
+					background_color: "#141212",
 				},
 				pwaAssets: { disabled: false, config: true },
 				workbox: {
