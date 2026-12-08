@@ -46,6 +46,8 @@ export default defineConfig(({ command, mode }) => {
 						"**/api/**",
 						"**/v1/**",
 						"**/media/**",
+						// MapLibre (~1 MB): fetched only when /ulasan shows a map.
+						"**/ulasan-map-*",
 					],
 					navigateFallbackDenylist: [
 						/^\/jurnal(?:\.html)?(?:[/?]|$)/,

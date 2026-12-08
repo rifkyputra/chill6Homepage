@@ -8,6 +8,7 @@
  *   GET  /media/:id           the file, while its post is visible
  *   POST /posts/:id/reactions { kind } toggles this device's reaction; GET /tags?q= popular tags
  *   POST /posts also takes { tags: [...] } (free text, max 6); GET /posts also filters by &tag=
+ *   POST /posts also takes an optional pin { lat, lng } for the place; posts return lat/lng (null without a pin)
  *
  * Nothing identifying is stored: device tokens and IPs are kept only as salted hashes.
  */
@@ -94,6 +95,8 @@ type Post = {
 	place: string;
 	body: string;
 	createdAt: number;
+	lat: number | null;
+	lng: number | null;
 	media?: MediaItem[];
 	tags?: string[];
 	reactions?: ReactionSummary;
@@ -203,7 +206,7 @@ export default {
 				}[sort];
 				const offset = sort === "top" && hasCursor ? cursor : 0;
 				const { results } = await env.DB.prepare(
-					`SELECT id, handle, place, body, created_at AS createdAt FROM posts
+					`SELECT id, handle, place, body, created_at AS createdAt, lat, lng FROM posts
 					 WHERE ${where.join(" AND ")} ORDER BY ${order} LIMIT ? OFFSET ?`,
 				)
 					.bind(...args, PAGE_SIZE, offset)
@@ -241,6 +244,8 @@ export default {
 					token?: unknown;
 					media?: unknown;
 					tags?: unknown;
+					lat?: unknown;
+					lng?: unknown;
 				};
 				try {
 					input = await request.json();
@@ -257,6 +262,8 @@ export default {
 				if (blocked) return fail(400, blocked);
 				const checked = checkTags(input.tags);
 				if ("error" in checked) return fail(400, checked.error);
+				const pin = checkPin(input.lat, input.lng);
+				if (pin === undefined) return fail(400, "Lokasi di peta tidak valid.");
 				const mediaIds = Array.isArray(input.media) ? input.media : [];
 				if (
 					mediaIds.length > MAX_MEDIA_PER_POST ||
@@ -288,10 +295,10 @@ export default {
 					return fail(400, "Lampiran tidak ditemukan. Unggah ulang.");
 				const handle = handleFor(author);
 				const row = await env.DB.prepare(
-					`INSERT INTO posts (author, handle, place, body, ip_hash, created_at)
-					 VALUES (?1, ?2, ?3, ?4, ?5, ?6) RETURNING id`,
+					`INSERT INTO posts (author, handle, place, body, ip_hash, created_at, lat, lng)
+					 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) RETURNING id`,
 				)
-					.bind(author, handle, place, body, ipHash, now)
+					.bind(author, handle, place, body, ipHash, now, pin.lat, pin.lng)
 					.first<{ id: number }>();
 				const ids = mediaIds as string[];
 				if (row && ids.length > 0) await attach(env, row.id, ids);
@@ -308,6 +315,8 @@ export default {
 							place,
 							body,
 							createdAt: now,
+							lat: pin.lat,
+							lng: pin.lng,
 							media,
 							tags: checked.tags,
 							reactions: { counts: {}, mine: [] },
@@ -403,6 +412,25 @@ async function viewerOf(request: Request, env: Env) {
 
 function clean(value: unknown) {
 	return typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
+}
+
+/**
+ * Optional map pin: both missing/null means no pin, otherwise two finite WGS84 numbers.
+ * Rounded to 6 decimals (~10 cm). Returns undefined when the input is invalid.
+ */
+function checkPin(lat: unknown, lng: unknown) {
+	if (lat == null && lng == null) return { lat: null, lng: null };
+	if (
+		typeof lat !== "number" ||
+		typeof lng !== "number" ||
+		!Number.isFinite(lat) ||
+		!Number.isFinite(lng) ||
+		Math.abs(lat) > 90 ||
+		Math.abs(lng) > 180
+	)
+		return undefined;
+	const round = (n: number) => Math.round(n * 1e6) / 1e6;
+	return { lat: round(lat), lng: round(lng) };
 }
 
 /** Like clean, but keeps line breaks (at most one empty line in a row). */

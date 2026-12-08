@@ -14,6 +14,9 @@ export interface Post {
 	place: string;
 	body: string;
 	createdAt: number;
+	/** Map pin of the place; null (or missing from older servers) without a pin. */
+	lat?: number | null;
+	lng?: number | null;
 	media: MediaItem[];
 	tags: string[];
 	reactions: Reactions;
@@ -106,12 +109,61 @@ export function listPosts(filters: Filters, before?: number) {
 	);
 }
 
+export interface Pin {
+	lat: number;
+	lng: number;
+}
+
+export interface PlaceHit extends Pin {
+	name: string;
+	/** Street, district and city, for telling hits apart. */
+	area: string;
+}
+
+/**
+ * Place search on OpenStreetMap data through Photon (photon.komoot.io), limited to Indonesia.
+ * Only the typed text leaves the browser; no device id or location.
+ */
+export async function searchPlaces(q: string, signal?: AbortSignal) {
+	const params = new URLSearchParams({
+		q,
+		limit: "6",
+		bbox: "94,-11.5,141.5,6.5",
+	});
+	const res = await fetch(`https://photon.komoot.io/api/?${params}`, {
+		signal,
+		referrerPolicy: "no-referrer",
+	});
+	if (!res.ok) throw new Error("Pencarian tempat gagal.");
+	const data = (await res.json()) as {
+		features: {
+			properties: Record<string, string | undefined>;
+			geometry: { coordinates: [number, number] };
+		}[];
+	};
+	const seen = new Set<string>();
+	return data.features.flatMap((f): PlaceHit[] => {
+		const p = f.properties;
+		const name = p.name ?? p.street;
+		if (!name) return [];
+		const area = [p.street !== name ? p.street : undefined, p.district, p.city]
+			.filter(Boolean)
+			.join(", ");
+		const key = `${name}|${area}`;
+		if (seen.has(key)) return [];
+		seen.add(key);
+		const [lng, lat] = f.geometry.coordinates;
+		return [{ name: name.slice(0, 80), area, lat, lng }];
+	});
+}
+
 export function createPost(
 	place: string,
 	body: string,
 	token: string,
 	media: string[],
 	tags: string[],
+	pin: Pin | null = null,
 ) {
 	return call<{ post: Post }>("/posts", {
 		method: "POST",
@@ -119,7 +171,15 @@ export function createPost(
 			"Content-Type": "application/json",
 			"X-Chill6-Device": deviceId(),
 		},
-		body: JSON.stringify({ place, body, token, media, tags }),
+		body: JSON.stringify({
+			place,
+			body,
+			token,
+			media,
+			tags,
+			lat: pin?.lat ?? null,
+			lng: pin?.lng ?? null,
+		}),
 	});
 }
 

@@ -2,8 +2,11 @@ import { createFileRoute } from "@tanstack/react-router";
 import { MapPin, PenLine, Search } from "lucide-react";
 import {
 	type FormEvent,
+	lazy,
+	Suspense,
 	useCallback,
 	useEffect,
+	useId,
 	useRef,
 	useState,
 } from "react";
@@ -18,10 +21,23 @@ import {
 	createPost,
 	type Filters,
 	listPosts,
+	type Pin,
+	type PlaceHit,
 	type Post,
 	reportPost,
+	searchPlaces,
 	timeAgo,
 } from "@/lib/ulasan-api";
+
+// MapLibre is large; load it only with the maps.
+const ReviewMap = lazy(() =>
+	import("@/components/ulasan-map").then((m) => ({ default: m.ReviewMap })),
+);
+const LocationPicker = lazy(() =>
+	import("@/components/ulasan-map").then((m) => ({
+		default: m.LocationPicker,
+	})),
+);
 
 export const Route = createFileRoute("/ulasan")({
 	component: Ulasan,
@@ -83,6 +99,8 @@ function Ulasan() {
 	const request = useRef(0);
 	const desktop = useIsDesktop();
 	const sheet = useRef<HTMLDialogElement>(null);
+	const mapBox = useRef<HTMLDivElement>(null);
+	const [focus, setFocus] = useState<{ id: number; n: number } | null>(null);
 
 	// Apply typed search 300 ms after the last keystroke.
 	useEffect(() => {
@@ -212,6 +230,19 @@ function Ulasan() {
 						/>
 					</div>
 
+					<div ref={mapBox} className="scroll-mt-24">
+						<Suspense
+							fallback={
+								<div className="mb-4 h-64 animate-pulse rounded-card bg-ink-800 sm:h-80" />
+							}
+						>
+							<ReviewMap
+								posts={feed.state === "ready" ? feed.posts : []}
+								focus={focus}
+							/>
+						</Suspense>
+					</div>
+
 					{feed.state === "loading" && <Skeleton />}
 					{feed.state === "error" && (
 						<div className="rounded-card bg-ink-800 p-4">
@@ -268,6 +299,13 @@ function Ulasan() {
 												: { ...f, tags: [...f.tags, tag] },
 										);
 										window.scrollTo({ top: 0, behavior: "smooth" });
+									}}
+									onShowOnMap={() => {
+										setFocus((f) => ({ id: p.id, n: (f?.n ?? 0) + 1 }));
+										mapBox.current?.scrollIntoView({
+											behavior: "smooth",
+											block: "start",
+										});
 									}}
 								/>
 							))}
@@ -372,6 +410,39 @@ function Composer({ onPosted }: { onPosted: (post: Post) => void }) {
 	const [resetKey, setResetKey] = useState(0);
 	const [attachments, setAttachments] = useState<Attachment[]>([]);
 	const [tags, setTags] = useState<string[]>([]);
+	const [pin, setPin] = useState<Pin | null>(null);
+	const [picking, setPicking] = useState(false); // map shown
+	const [typed, setTyped] = useState(""); // what the writer typed, for place search
+	const [hits, setHits] = useState<PlaceHit[]>([]);
+	const hintId = useId();
+
+	// Search OpenStreetMap places 350 ms after the writer stops typing.
+	useEffect(() => {
+		const q = typed.trim();
+		if (q.length < 3) {
+			setHits([]);
+			return;
+		}
+		const ctrl = new AbortController();
+		const t = window.setTimeout(() => {
+			searchPlaces(q, ctrl.signal)
+				.then(setHits)
+				.catch(() => setHits([]));
+		}, 350);
+		return () => {
+			window.clearTimeout(t);
+			ctrl.abort();
+		};
+	}, [typed]);
+
+	function choose(hit: PlaceHit) {
+		setPlace(hit.name);
+		setPin({ lat: hit.lat, lng: hit.lng });
+		setPicking(true);
+		setTyped("");
+		setHits([]);
+	}
+
 	const pending = attachments.some(
 		(a) => a.state === "compressing" || a.state === "uploading",
 	);
@@ -396,12 +467,14 @@ function Composer({ onPosted }: { onPosted: (post: Post) => void }) {
 		setSending(true);
 		try {
 			const ids = attachments.flatMap((a) => (a.media ? [a.media.id] : []));
-			const { post } = await createPost(place, body, token, ids, tags);
+			const { post } = await createPost(place, body, token, ids, tags, pin);
 			onPosted(post);
 			setPlace("");
 			setBody("");
 			setAttachments([]);
 			setTags([]);
+			setPin(null);
+			setPicking(false);
 			setDone(true);
 		} catch (err) {
 			setError((err as Error).message);
@@ -423,21 +496,90 @@ function Composer({ onPosted }: { onPosted: (post: Post) => void }) {
 			<h2 className="font-extrabold text-2xl tracking-[-0.045em]">
 				Tulis ulasan
 			</h2>
-			<label className="group flex flex-col gap-1.5 text-sm">
-				<span className="font-semibold">Tempat</span>
-				<span className="relative">
-					<MapPin aria-hidden="true" className={fieldIcon} />
-					<input
-						value={place}
-						onChange={(e) => setPlace(e.target.value)}
-						maxLength={PLACE_MAX}
-						minLength={2}
-						required
-						placeholder="Contoh: Stasiun Manggarai"
-						className={`${field} pl-10`}
-					/>
-				</span>
-			</label>
+			<div className="flex flex-col gap-1.5 text-sm">
+				<label className="group flex flex-col gap-1.5">
+					<span className="font-semibold">Tempat</span>
+					<span className="relative">
+						<MapPin aria-hidden="true" className={fieldIcon} />
+						<input
+							value={place}
+							onChange={(e) => {
+								setPlace(e.target.value);
+								setTyped(e.target.value);
+							}}
+							onKeyDown={(e) => {
+								if (e.key === "Escape") setHits([]);
+							}}
+							maxLength={PLACE_MAX}
+							minLength={2}
+							required
+							autoComplete="off"
+							aria-describedby={hintId}
+							placeholder="Contoh: Stasiun Manggarai"
+							className={`${field} pl-10`}
+						/>
+					</span>
+				</label>
+				{hits.length > 0 && (
+					<ul
+						aria-label="Tempat yang cocok"
+						className="flex flex-col overflow-hidden rounded-control bg-ink-800"
+					>
+						{hits.map((h) => (
+							<li key={`${h.name}|${h.area}`}>
+								<button
+									type="button"
+									onClick={() => choose(h)}
+									className="flex w-full flex-col items-start px-3 py-2 text-left hover:bg-ink-700 focus-visible:bg-ink-700"
+								>
+									<span className="font-semibold">{h.name}</span>
+									{h.area && (
+										<span className="text-ink-500 text-xs">{h.area}</span>
+									)}
+								</button>
+							</li>
+						))}
+					</ul>
+				)}
+				<p
+					id={hintId}
+					className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-ink-500 text-xs"
+				>
+					{pin
+						? "( pin terpasang · tap atau geser untuk memindah )"
+						: "( pin di peta opsional )"}
+					{!picking && (
+						<button
+							type="button"
+							onClick={() => setPicking(true)}
+							className="text-sun hover:underline"
+						>
+							Tandai di peta
+						</button>
+					)}
+					{(pin || picking) && (
+						<button
+							type="button"
+							onClick={() => {
+								setPin(null);
+								setPicking(false);
+							}}
+							className="hover:text-paper"
+						>
+							{pin ? "Hapus pin" : "Tutup peta"}
+						</button>
+					)}
+				</p>
+				{picking && (
+					<Suspense
+						fallback={
+							<div className="h-48 animate-pulse rounded-control bg-ink-800" />
+						}
+					>
+						<LocationPicker pin={pin} onChange={setPin} />
+					</Suspense>
+				)}
+			</div>
 			<label className="group flex flex-col gap-1.5 text-sm">
 				<span className="flex justify-between font-semibold">
 					Ceritamu
@@ -504,9 +646,11 @@ function Composer({ onPosted }: { onPosted: (post: Post) => void }) {
 function PostItem({
 	post,
 	onTag,
+	onShowOnMap,
 }: {
 	post: Post;
 	onTag: (tag: string) => void;
+	onShowOnMap: () => void;
 }) {
 	const [reported, setReported] = useState(false);
 
@@ -520,11 +664,27 @@ function PostItem({
 	}
 
 	return (
-		<li className="rounded-card bg-ink-800 p-4">
+		<li
+			id={`ulasan-${post.id}`}
+			className="scroll-mt-24 rounded-card bg-ink-800 p-4"
+		>
 			<div className="flex flex-wrap items-center gap-2 font-mono text-ink-500 text-xs">
-				<span className="rounded-full bg-paper px-2 py-0.5 font-sans font-semibold text-ink-950 [overflow-wrap:anywhere]">
-					{post.place}
-				</span>
+				{typeof post.lat === "number" ? (
+					<button
+						type="button"
+						onClick={onShowOnMap}
+						title="Lihat di peta"
+						className="inline-flex items-center gap-1 rounded-full bg-paper px-2 py-0.5 font-sans font-semibold text-ink-950 [overflow-wrap:anywhere] hover:bg-sun"
+					>
+						<MapPin aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+						{post.place}
+						<span className="sr-only">, lihat di peta</span>
+					</button>
+				) : (
+					<span className="rounded-full bg-paper px-2 py-0.5 font-sans font-semibold text-ink-950 [overflow-wrap:anywhere]">
+						{post.place}
+					</span>
+				)}
 				<span>{post.handle}</span>
 				<span aria-hidden="true">·</span>
 				<time dateTime={new Date(post.createdAt).toISOString()}>
