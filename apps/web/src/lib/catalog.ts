@@ -1,10 +1,22 @@
 export type Availability = "available" | "sold-out" | "coming-soon";
 
+export interface ProductOption {
+	label: string;
+	price: string;
+}
+
+export interface ProductPlan {
+	name: string;
+	note?: string;
+	options: ProductOption[];
+}
+
 export interface Product {
 	id: string;
 	name: string;
-	price: string;
-	note: string;
+	price?: string;
+	note?: string;
+	plans?: ProductPlan[];
 	availability: Availability;
 }
 
@@ -20,32 +32,92 @@ export const CATALOG: Category[] = [
 		label: "Aplikasi Premium",
 		products: [
 			{
-				id: "netflix-premium",
-				name: "Netflix Premium",
-				price: "Rp 55.000/bulan",
-				note: "4K, banyak profil",
+				id: "apple-music",
+				name: "Apple Music",
+				plans: [
+					{
+						name: "",
+						options: [{ label: "3 bulan", price: "Rp 30.000" }],
+					},
+				],
 				availability: "available",
 			},
 			{
-				id: "spotify-premium",
-				name: "Spotify Premium",
-				price: "Rp 50.000/bulan",
-				note: "Musik tanpa iklan",
+				id: "youtube-premium",
+				name: "YouTube Premium",
+				plans: [
+					{
+						name: "Indplan",
+						options: [
+							{ label: "1 bulan", price: "Rp 30.000" },
+							{ label: "2 bulan", price: "Rp 45.000" },
+							{ label: "3 bulan", price: "Rp 50.000" },
+						],
+					},
+					{
+						name: "Famplan",
+						options: [
+							{ label: "1 bulan", price: "Rp 20.000" },
+							{ label: "2 bulan", price: "Rp 30.000" },
+							{ label: "3 bulan", price: "Rp 40.000" },
+						],
+					},
+				],
+				availability: "available",
+			},
+			{
+				id: "loklok",
+				name: "Loklok",
+				plans: [
+					{
+						name: "",
+						options: [
+							{ label: "1 bulan", price: "Rp 12.000" },
+							{ label: "2 bulan", price: "Rp 17.000" },
+							{ label: "3 bulan", price: "Rp 22.000" },
+						],
+					},
+				],
 				availability: "available",
 			},
 			{
 				id: "canva-pro",
 				name: "Canva Pro",
-				price: "Rp 150.000/tahun",
-				note: "Template dan aset pro",
+				plans: [
+					{
+						name: "Member",
+						note: "Include designer",
+						options: [
+							{ label: "1 hari", price: "Rp 2.000" },
+							{ label: "3 hari", price: "Rp 3.000" },
+							{ label: "7 hari", price: "Rp 5.000" },
+							{ label: "1 bulan", price: "Rp 10.000" },
+							{ label: "2 bulan", price: "Rp 12.000" },
+							{ label: "3 bulan", price: "Rp 15.000" },
+							{ label: "1 tahun", price: "Rp 20.000" },
+							{ label: "Lifetime", price: "Rp 30.000" },
+						],
+					},
+					{
+						name: "Private",
+						options: [{ label: "1 bulan", price: "Rp 65.000" }],
+					},
+				],
 				availability: "available",
 			},
 			{
-				id: "amazon-prime",
-				name: "Prime Video",
-				price: "Rp 45.000/bulan",
-				note: "Film dan serial",
-				availability: "coming-soon",
+				id: "capcut",
+				name: "CapCut",
+				plans: [
+					{
+						name: "Sharing",
+						options: [
+							{ label: "1 minggu", price: "Rp 15.000" },
+							{ label: "1 bulan", price: "Rp 25.000" },
+						],
+					},
+				],
+				availability: "available",
 			},
 		],
 	},

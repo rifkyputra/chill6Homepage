@@ -53,7 +53,7 @@ function Topup() {
 								( {String(c.products.length).padStart(2, "0")} )
 							</span>
 						</div>
-						<div className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-2">
+						<div className="grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-2">
 							{c.products.map((p) => (
 								<ProductCard key={p.id} product={p} />
 							))}
