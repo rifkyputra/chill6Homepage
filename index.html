@@ -11,8 +11,19 @@
     <meta property="og:type" content="website" />
     <link rel="canonical" href="https://chill6.space/" />
     <meta property="og:url" content="https://chill6.space/" />
-    <script type="module" crossorigin src="/assets/index-lKiPprti.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-Cy0JedlC.css">
+    <script>
+      (function () {
+        var t = localStorage.getItem("chill6-theme");
+        var a = localStorage.getItem("chill6-accent");
+        if (a) document.documentElement.dataset.accent = a;
+        if (t === "light" || (!t && matchMedia("(prefers-color-scheme: light)").matches)) {
+          document.documentElement.classList.add("light");
+          document.querySelector('meta[name="theme-color"]').content = "#f6f4ef";
+        }
+      })();
+    </script>
+    <script type="module" crossorigin src="/assets/index-CoFFHP3t.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-313gbCYV.css">
   <link rel="manifest" href="/manifest.webmanifest"><script id="vite-plugin-pwa:register-sw" src="/registerSW.js"></script>
 <meta name="theme-color" content="#141212">
 <link rel="icon" href="/favicon.ico" sizes="48x48">
