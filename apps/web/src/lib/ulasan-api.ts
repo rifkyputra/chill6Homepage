@@ -94,12 +94,17 @@ export interface Filters {
 	sort: "new" | "old" | "top";
 }
 
-export function listPosts(filters: Filters, before?: number) {
+function filterParams(filters: Filters) {
 	const params = new URLSearchParams();
 	if (filters.q.trim()) params.set("q", filters.q.trim());
 	if (filters.media) params.set("media", filters.media);
 	params.set("since", filters.since);
 	for (const tag of filters.tags) params.append("tag", tag);
+	return params;
+}
+
+export function listPosts(filters: Filters, before?: number) {
+	const params = filterParams(filters);
 	if (filters.sort !== "new") params.set("sort", filters.sort);
 	if (before) params.set("cursor", String(before));
 	const query = params.toString();
@@ -155,6 +160,18 @@ export async function searchPlaces(q: string, signal?: AbortSignal) {
 		const [lng, lat] = f.geometry.coordinates;
 		return [{ name: name.slice(0, 80), area, lat, lng }];
 	});
+}
+
+/** A pinned review on the map; the full post may not be loaded in the timeline. */
+export interface MapPin extends Pin {
+	id: number;
+	place: string;
+	excerpt: string;
+}
+
+/** Every pinned review matching the timeline filters (not only the loaded pages). */
+export function listPins(filters: Filters, signal?: AbortSignal) {
+	return call<{ pins: MapPin[] }>(`/pins?${filterParams(filters)}`, { signal });
 }
 
 export function createPost(

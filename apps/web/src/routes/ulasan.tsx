@@ -20,10 +20,12 @@ import { Turnstile } from "@/components/turnstile";
 import {
 	createPost,
 	type Filters,
+	listPins,
 	listPosts,
 	type Pin,
 	type PlaceHit,
 	type Post,
+	type MapPin as ReviewPin,
 	reportPost,
 	searchPlaces,
 	timeAgo,
@@ -101,6 +103,7 @@ function Ulasan() {
 	const sheet = useRef<HTMLDialogElement>(null);
 	const mapBox = useRef<HTMLDivElement>(null);
 	const [focus, setFocus] = useState<{ id: number; n: number } | null>(null);
+	const [pins, setPins] = useState<ReviewPin[]>([]);
 
 	// Apply typed search 300 ms after the last keystroke.
 	useEffect(() => {
@@ -128,6 +131,17 @@ function Ulasan() {
 		load();
 	}, [load]);
 
+	// Map pins for the same filters, independent of timeline paging.
+	useEffect(() => {
+		const ctrl = new AbortController();
+		listPins(filters, ctrl.signal)
+			.then(({ pins }) => setPins(pins))
+			.catch(() => {
+				if (!ctrl.signal.aborted) setPins([]);
+			});
+		return () => ctrl.abort();
+	}, [filters]);
+
 	async function loadMore() {
 		if (feed.state !== "ready" || !feed.next) return;
 		const id = request.current;
@@ -147,6 +161,16 @@ function Ulasan() {
 	}
 
 	function posted(post: Post) {
+		if (typeof post.lat === "number" && typeof post.lng === "number") {
+			const pin: ReviewPin = {
+				id: post.id,
+				place: post.place,
+				excerpt: post.body.slice(0, 140),
+				lat: post.lat,
+				lng: post.lng,
+			};
+			setPins((ps) => [pin, ...ps]);
+		}
 		setFeed((f) =>
 			f.state === "ready"
 				? { ...f, posts: [post, ...f.posts] }
@@ -237,7 +261,12 @@ function Ulasan() {
 							}
 						>
 							<ReviewMap
-								posts={feed.state === "ready" ? feed.posts : []}
+								pins={pins}
+								loaded={
+									new Set(
+										feed.state === "ready" ? feed.posts.map((p) => p.id) : [],
+									)
+								}
 								focus={focus}
 							/>
 						</Suspense>

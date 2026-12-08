@@ -9,6 +9,7 @@
  *   POST /posts/:id/reactions { kind } toggles this device's reaction; GET /tags?q= popular tags
  *   POST /posts also takes { tags: [...] } (free text, max 6); GET /posts also filters by &tag=
  *   POST /posts also takes an optional pin { lat, lng } for the place; posts return lat/lng (null without a pin)
+ *   GET  /pins?q=&media=&tag=&since=   every visible pinned post for the map (id, place, excerpt, lat, lng), max 1000
  *
  * Nothing identifying is stored: device tokens and IPs are kept only as salted hashes.
  */
@@ -45,6 +46,7 @@ const ALLOWED_ORIGINS = new Set([
 	"http://localhost:3001",
 ]);
 const PAGE_SIZE = 20;
+const MAX_PINS = 1000;
 const POSTS_PER_HOUR = 5;
 const REPORTS_TO_HIDE = 3;
 const PLACE_MIN = 2;
@@ -150,54 +152,7 @@ export default {
 					args.push(cursor);
 				}
 
-				// q: words to find in the place or the story; every word must match.
-				const words = clean(url.searchParams.get("q"))
-					.slice(0, 80)
-					.split(" ")
-					.filter(Boolean)
-					.slice(0, 5);
-				for (const word of words) {
-					const like = `%${word.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-					where.push("(place LIKE ? ESCAPE '\\' OR body LIKE ? ESCAPE '\\')");
-					args.push(like, like);
-				}
-
-				// media: any | photo | video
-				const kind = url.searchParams.get("media");
-				if (kind === "any")
-					where.push(
-						"EXISTS (SELECT 1 FROM media m WHERE m.post_id = posts.id)",
-					);
-				if (kind === "photo" || kind === "video") {
-					where.push(
-						"EXISTS (SELECT 1 FROM media m WHERE m.post_id = posts.id AND m.kind = ?)",
-					);
-					args.push(kind === "photo" ? "image" : "video");
-				}
-
-				// tag (repeatable): posts with at least one of the chosen tags.
-				const tagFilter = [
-					...new Set(
-						url.searchParams
-							.getAll("tag")
-							.map((t) => t.toLowerCase().trim())
-							.filter(Boolean),
-					),
-				].slice(0, 10);
-				if (tagFilter.length > 0) {
-					where.push(
-						`EXISTS (SELECT 1 FROM post_tags t WHERE t.post_id = posts.id AND t.tag IN (${tagFilter.map(() => "?").join(",")}))`,
-					);
-					args.push(...tagFilter);
-				}
-
-				// since: 1d | 7d | 30d. The timeline never reaches back further than 30 days.
-				const days =
-					{ "1d": 1, "7d": 7, "30d": 30 }[
-						url.searchParams.get("since") ?? ""
-					] ?? 30;
-				where.push("created_at > ?");
-				args.push(Date.now() - days * 86_400_000);
+				filterWhere(url, where, args);
 
 				const order = {
 					new: "id DESC",
@@ -231,6 +186,26 @@ export default {
 					reactions: reactions.get(p.id),
 				}));
 				return json({ posts, next });
+			}
+
+			if (url.pathname === "/pins" && request.method === "GET") {
+				// Every visible pinned post matching the same filters as the timeline, newest first.
+				const where = ["hidden = 0", "lat IS NOT NULL", "lng IS NOT NULL"];
+				const args: (string | number)[] = [];
+				filterWhere(url, where, args);
+				const { results } = await env.DB.prepare(
+					`SELECT id, place, substr(body, 1, 140) AS excerpt, lat, lng FROM posts
+					 WHERE ${where.join(" AND ")} ORDER BY id DESC LIMIT ?`,
+				)
+					.bind(...args, MAX_PINS)
+					.all<{
+						id: number;
+						place: string;
+						excerpt: string;
+						lat: number;
+						lng: number;
+					}>();
+				return json({ pins: results });
 			}
 
 			if (url.pathname === "/posts" && request.method === "POST") {
@@ -401,6 +376,54 @@ export default {
 		await deleteOrphans(env);
 	},
 } satisfies ExportedHandler<Env>;
+
+/** WHERE parts shared by GET /posts and GET /pins: q, media, tag (repeatable) and since. */
+function filterWhere(url: URL, where: string[], args: (string | number)[]) {
+	// q: words to find in the place or the story; every word must match.
+	const words = clean(url.searchParams.get("q"))
+		.slice(0, 80)
+		.split(" ")
+		.filter(Boolean)
+		.slice(0, 5);
+	for (const word of words) {
+		const like = `%${word.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+		where.push("(place LIKE ? ESCAPE '\\' OR body LIKE ? ESCAPE '\\')");
+		args.push(like, like);
+	}
+
+	// media: any | photo | video
+	const kind = url.searchParams.get("media");
+	if (kind === "any")
+		where.push("EXISTS (SELECT 1 FROM media m WHERE m.post_id = posts.id)");
+	if (kind === "photo" || kind === "video") {
+		where.push(
+			"EXISTS (SELECT 1 FROM media m WHERE m.post_id = posts.id AND m.kind = ?)",
+		);
+		args.push(kind === "photo" ? "image" : "video");
+	}
+
+	// tag (repeatable): posts with at least one of the chosen tags.
+	const tagFilter = [
+		...new Set(
+			url.searchParams
+				.getAll("tag")
+				.map((t) => t.toLowerCase().trim())
+				.filter(Boolean),
+		),
+	].slice(0, 10);
+	if (tagFilter.length > 0) {
+		where.push(
+			`EXISTS (SELECT 1 FROM post_tags t WHERE t.post_id = posts.id AND t.tag IN (${tagFilter.map(() => "?").join(",")}))`,
+		);
+		args.push(...tagFilter);
+	}
+
+	// since: 1d | 7d | 30d. The timeline never reaches back further than 30 days.
+	const days =
+		{ "1d": 1, "7d": 7, "30d": 30 }[url.searchParams.get("since") ?? ""] ?? 30;
+	where.push("created_at > ?");
+	args.push(Date.now() - days * 86_400_000);
+}
 
 /** The device hash of whoever is asking, if they sent a valid device id. */
 async function viewerOf(request: Request, env: Env) {

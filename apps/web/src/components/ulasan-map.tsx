@@ -17,7 +17,7 @@ import "./ulasan-map.css";
 // MapLibre finds its worker next to its own module, which bundling breaks; point at the bundled copy.
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { useEffect, useRef, useState } from "react";
-import type { Pin, Post } from "@/lib/ulasan-api";
+import type { MapPin, Pin } from "@/lib/ulasan-api";
 
 maplibregl.setWorkerUrl(workerUrl);
 
@@ -119,15 +119,15 @@ function pinElement(label: string, draggable = false) {
 	return el;
 }
 
-const hasPin = (p: Post): p is Post & { lat: number; lng: number } =>
-	typeof p.lat === "number" && typeof p.lng === "number";
-
-/** Pins of the reviews currently in the timeline. */
+/** Every pinned review matching the timeline filters (GET /pins). */
 export function ReviewMap({
-	posts,
+	pins: pinned,
+	loaded,
 	focus,
 }: {
-	posts: Post[];
+	pins: MapPin[];
+	/** Ids of reviews in the timeline right now; only those can be scrolled to. */
+	loaded: Set<number>;
 	/** Changes when a review's place is tapped in the timeline. */
 	focus: { id: number; n: number } | null;
 }) {
@@ -135,7 +135,6 @@ export function ReviewMap({
 	const map = useMap(container);
 	const markers = useRef(new Map<number, Marker>());
 	const [selected, setSelected] = useState<number | null>(null);
-	const pinned = posts.filter(hasPin);
 	const key = pinned.map((p) => p.id).join(",");
 
 	// Sync markers with the pinned posts; the view stays where the reader is.
@@ -213,20 +212,23 @@ export function ReviewMap({
 						</button>
 					</div>
 					<p className="mt-1 line-clamp-2 text-ink-500 text-xs leading-relaxed">
-						{post.body}
+						{post.excerpt}
+						{post.excerpt.length >= 140 && "…"}
 					</p>
-					<button
-						type="button"
-						onClick={() =>
-							document.getElementById(`ulasan-${post.id}`)?.scrollIntoView({
-								behavior: reducedMotion() ? "auto" : "smooth",
-								block: "center",
-							})
-						}
-						className="mt-2 font-mono text-sun text-xs hover:underline"
-					>
-						Lihat ulasan →
-					</button>
+					{loaded.has(post.id) && (
+						<button
+							type="button"
+							onClick={() =>
+								document.getElementById(`ulasan-${post.id}`)?.scrollIntoView({
+									behavior: reducedMotion() ? "auto" : "smooth",
+									block: "center",
+								})
+							}
+							className="mt-2 font-mono text-sun text-xs hover:underline"
+						>
+							Lihat ulasan →
+						</button>
+					)}
 				</div>
 			)}
 		</div>

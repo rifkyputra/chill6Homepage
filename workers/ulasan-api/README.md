@@ -6,6 +6,7 @@ Cloudflare Worker + D1 behind `https://api.chill6.space`, used by `/ulasan` on c
 |---|---|
 | `GET /posts?before=<id>` | newest visible posts, 20 per page, `next` cursor |
 | `POST /posts` | `{ place, body, lat?, lng? }` with header `X-Chill6-Device: <uuid>`; `lat`/`lng` is the optional map pin of the place (both or neither) |
+| `GET /pins?q=&media=&tag=&since=` | every visible pinned post matching the timeline filters (`id, place, excerpt, lat, lng`), newest first, max 1000 |
 | `POST /posts/:id/report` | one report per IP; hidden after 3 |
 | `POST /media` | one photo (WebP/JPEG ≤10 MB) or MP4 video (≤95 MB, ≤120 s), already compressed by the browser; returns an id for `POST /posts { media: [...] }` (max 4) |
 | `GET /media/:id` | the file from R2 bucket `chill6-ulasan-media`, only while its post is visible; supports Range |
