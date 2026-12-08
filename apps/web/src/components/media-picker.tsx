@@ -122,7 +122,7 @@ export function MediaPicker({
 							)}
 							{a.state !== "ready" && (
 								<span
-									className={`absolute inset-0 flex items-center justify-center p-1 text-center font-mono text-[11px] leading-tight ${a.state === "error" ? "bg-coral/85 text-ink-950" : "bg-ink-950/70"}`}
+									className={`absolute inset-0 flex items-center justify-center p-1 text-center font-mono text-[11px] leading-tight ${a.state === "error" ? "bg-coral/85 text-night" : "bg-ink-950/70"}`}
 									title={a.error}
 								>
 									{a.state === "error"

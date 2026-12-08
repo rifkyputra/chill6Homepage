@@ -63,7 +63,7 @@ export function TagPicker({
 				type="button"
 				onClick={open}
 				aria-haspopup="dialog"
-				className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3 font-semibold text-xs ${value.length ? "bg-sun text-ink-950" : "bg-ink-800"}`}
+				className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3 font-semibold text-xs ${value.length ? "bg-sun text-night" : "bg-ink-800"}`}
 			>
 				<span aria-hidden="true">#</span>
 				{value.length ? `Tag (${value.length})` : "Pilih tag"}
@@ -167,7 +167,7 @@ export function TagPicker({
 					<button
 						type="button"
 						onClick={() => apply(draft)}
-						className="inline-flex h-10 items-center rounded-control bg-sun px-4 font-semibold text-ink-950 text-sm"
+						className="inline-flex h-10 items-center rounded-control bg-sun px-4 font-semibold text-night text-sm"
 					>
 						{draft.length ? `Terapkan (${draft.length})` : "Tampilkan semua"}
 					</button>

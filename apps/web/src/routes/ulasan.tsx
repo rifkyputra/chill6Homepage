@@ -358,7 +358,7 @@ function Ulasan() {
 					<button
 						type="button"
 						onClick={() => sheet.current?.showModal()}
-						className="fixed right-4 bottom-[max(16px,env(safe-area-inset-bottom))] z-30 inline-flex h-12 items-center gap-2 rounded-full bg-sun px-5 font-semibold text-ink-950 shadow-[0_8px_24px_rgba(0,0,0,0.45)]"
+						className="fixed right-4 bottom-[max(16px,env(safe-area-inset-bottom))] z-30 inline-flex h-12 items-center gap-2 rounded-full bg-sun px-5 font-semibold text-night shadow-[0_8px_24px_rgba(0,0,0,0.45)]"
 					>
 						<span aria-hidden="true" className="text-xl leading-none">
 							+
@@ -658,7 +658,7 @@ function Composer({ onPosted }: { onPosted: (post: Post) => void }) {
 			<button
 				type="submit"
 				disabled={sending || pending}
-				className="inline-flex h-10 w-fit items-center rounded-control bg-sun px-4 font-semibold text-ink-950 text-sm disabled:opacity-60"
+				className="inline-flex h-10 w-fit items-center rounded-control bg-sun px-4 font-semibold text-night text-sm disabled:opacity-60"
 			>
 				<RollText>
 					{sending

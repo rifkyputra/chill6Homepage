@@ -347,7 +347,7 @@ export function BaristaRush() {
 				<button
 					type="button"
 					onClick={() => act(serve)}
-					className="h-[54px] rounded-card bg-sun font-extrabold text-[15px] text-ink-950"
+					className="h-[54px] rounded-card bg-sun font-extrabold text-[15px] text-night"
 				>
 					Sajikan
 				</button>
@@ -376,7 +376,7 @@ export function BaristaRush() {
 						onClick={() =>
 							status === "paused" ? setStatus("playing") : start()
 						}
-						className="rounded-control bg-sun px-7 py-3 font-extrabold text-ink-950"
+						className="rounded-control bg-sun px-7 py-3 font-extrabold text-night"
 					>
 						{status === "idle"
 							? "Mulai"

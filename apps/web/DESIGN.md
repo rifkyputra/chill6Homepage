@@ -4,6 +4,7 @@ Inspired by osmo.supply: warm near-black panels, heavy tight grotesk, mono label
 
 - **Type:** Geist Variable (900 for display, tracking -0.05 to -0.075em), Geist Mono for labels and prices. Labels read `( like this )`.
 - **Colour** (tokens in `src/index.css`): ink-950 page, ink-900 panel, ink-800 card, ink-700 card hover, ink-500 muted text (≥4.5:1 on all inks), paper text.
+  Light theme: `html.light` swaps the ink scale and paper (tokens in `index.css`); the toggle sits beside the logo, saved in `localStorage` `chill6-theme`, default follows the system. Accent picker beside it sets `data-accent` on `<html>` (`sun` yellow default, `pink` soft pink `#ffb3c8`), saved as `chill6-accent`; it overrides `--color-sun`, so every `sun` utility follows. Text on sun/coral uses `night` (constant dark), never `ink-950`.
   Accents with one job each: `sun` = actions, `coral` = stories, `volt` = games.
 - **Radius:** control 8, card 12, panel 16. Cards sit on panels, panels on the page.
 - **Spacing:** Tailwind's 4px scale only.

@@ -61,7 +61,7 @@ function Games() {
 		},
 		wait: { bg: "bg-ink-800", big: "Tunggu…", small: "Jangan tekan dulu." },
 		go: {
-			bg: "bg-sun text-ink-950",
+			bg: "bg-sun text-night",
 			big: "Sekarang!",
 			small: "Tekan secepatnya.",
 		},
@@ -71,7 +71,7 @@ function Games() {
 			small: "Tekan untuk main lagi.",
 		},
 		early: {
-			bg: "bg-coral text-ink-950",
+			bg: "bg-coral text-night",
 			big: "Kecepetan",
 			small: "Tekan untuk ulang.",
 		},

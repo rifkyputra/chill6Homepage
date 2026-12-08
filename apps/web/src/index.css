@@ -16,6 +16,7 @@
 	--color-ink-700: #3a3636; /* hover on card */
 	--color-ink-500: #9a9595; /* muted text, >=4.5:1 on ink-950..ink-800 */
 	--color-paper: #f4f4f4; /* text */
+	--color-night: #141212; /* text on sun/coral, same in both themes */
 
 	--color-sun: #ffd60a; /* main accent: actions */
 	--color-coral: #f84131; /* stories */
@@ -36,9 +37,31 @@ html {
 	-webkit-font-smoothing: antialiased;
 }
 
+/* Light theme: the ink scale and paper swap; accents stay. Toggled by .light on <html>. */
+html.light {
+	color-scheme: light;
+	--color-ink-950: #f6f4ef;
+	--color-ink-900: #ecebe5;
+	--color-ink-800: #e0ded6;
+	--color-ink-700: #d2cfc5;
+	--color-ink-500: #5f5a56; /* >=4.5:1 on ink-950..ink-800 */
+	--color-paper: #141212;
+}
+/* Accent picker: data-accent on <html> swaps the primary (sun). */
+:root {
+	--sun-ink: #8a6a00; /* sun used as text on light paper */
+}
+html[data-accent="pink"] {
+	--color-sun: #ffb3c8;
+	--sun-ink: #b0406a;
+}
+html.light .text-sun {
+	color: var(--sun-ink); /* bright accents are unreadable as text on light paper */
+}
+
 ::selection {
 	background: var(--color-sun);
-	color: var(--color-ink-950);
+	color: var(--color-night);
 }
 
 :focus-visible {

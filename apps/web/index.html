@@ -5,6 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#141212" />
     <title>chill6</title>
+    <script>
+      (function () {
+        var t = localStorage.getItem("chill6-theme");
+        var a = localStorage.getItem("chill6-accent");
+        if (a) document.documentElement.dataset.accent = a;
+        if (t === "light" || (!t && matchMedia("(prefers-color-scheme: light)").matches)) {
+          document.documentElement.classList.add("light");
+          document.querySelector('meta[name="theme-color"]').content = "#f6f4ef";
+        }
+      })();
+    </script>
   </head>
 
   <body>

@@ -16,7 +16,7 @@ const HIGHLIGHTS: Highlight[] = [
 		meta: "Rp 55.000/bulan",
 		href: "/topup",
 		bg: "var(--color-sun)",
-		fg: "var(--color-ink-950)",
+		fg: "var(--color-night)",
 	},
 	{
 		tag: "Cerita",
@@ -24,7 +24,7 @@ const HIGHLIGHTS: Highlight[] = [
 		meta: "Meja kasir · 5 akhir",
 		href: "/cerita/kembalian",
 		bg: "var(--color-coral)",
-		fg: "var(--color-ink-950)",
+		fg: "var(--color-night)",
 	},
 	{
 		tag: "Game",
@@ -32,7 +32,7 @@ const HIGHLIGHTS: Highlight[] = [
 		meta: "Uji kecepatan tanganmu",
 		href: "/games",
 		bg: "var(--color-volt)",
-		fg: "var(--color-paper)",
+		fg: "#f4f4f4",
 	},
 	{
 		tag: "Top-up",
@@ -56,7 +56,7 @@ const HIGHLIGHTS: Highlight[] = [
 		meta: "Nominal + Rp 2.500",
 		href: "/topup",
 		bg: "var(--color-sun)",
-		fg: "var(--color-ink-950)",
+		fg: "var(--color-night)",
 	},
 	{
 		tag: "Cerita",
@@ -64,7 +64,7 @@ const HIGHLIGHTS: Highlight[] = [
 		meta: "Chat · 4 akhir",
 		href: "/cerita/nomor-tak-dikenal",
 		bg: "var(--color-coral)",
-		fg: "var(--color-ink-950)",
+		fg: "var(--color-night)",
 	},
 ];
 
@@ -262,7 +262,7 @@ function RoomPane({ room }: { room: Room }) {
 				<Link
 					to="/games"
 					hash="barista"
-					className="flex flex-col justify-between gap-8 rounded-card bg-sun p-4 text-ink-950"
+					className="flex flex-col justify-between gap-8 rounded-card bg-sun p-4 text-night"
 				>
 					<span className="font-mono text-xs">game baru</span>
 					<span className="font-extrabold text-2xl tracking-[-0.04em]">
