@@ -1,4 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { AccentPicker } from "@/components/accent-picker";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { useEffect, useState, type FormEvent } from "react";
 import { BookOpen, LockKeyhole } from "lucide-react";
 import { journalError, journalRequest, JournalApiError, type Me } from "@/lib/journal-api";
@@ -51,8 +53,8 @@ function JournalPage() {
     } catch (error) { setProblem(journalError(error)); }
     finally { setBusy(false); }
   }
-  return <section className="j-room" data-theme={me?.preferences.theme || "dark"} data-palette={me?.preferences.palette || "neutral"}>
-    <div className="j-top"><Link to="/" className="j-brand" aria-label="Beranda chill6">chill6<span> / </span><span>jurnal</span></Link>
+  return <section className="j-room" data-palette={me?.preferences.palette || "neutral"}>
+    <div className="j-top"><div className="j-brand-row"><Link to="/" className="j-brand" aria-label="Beranda chill6">chill6<span> / </span><span>jurnal</span></Link><ThemeToggle /><AccentPicker /></div>
       {me && <div className="j-actions"><span className="j-muted">@{me.user.username}</span><button className="j-button" disabled={busy} onClick={logout}>Keluar</button></div>}
     </div>
     {problem && <div className="j-problem" role="alert">{problem} <button className="j-button" onClick={() => { setProblem(""); if (!me) setAttempt(value => value + 1); }}>{me ? "Tutup pesan" : "Periksa koneksi"}</button></div>}

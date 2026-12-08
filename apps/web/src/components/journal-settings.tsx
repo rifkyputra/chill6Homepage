@@ -6,7 +6,6 @@ import { JournalDialog } from "./journal-dialog";
 export function JournalSettings({ me, onPreferences }: { me: Me; onPreferences: (value: Preferences) => void }) {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<"appearance" | "password">("appearance");
-  const [theme, setTheme] = useState(me.preferences.theme);
   const [palette, setPalette] = useState(me.preferences.palette);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -25,7 +24,7 @@ export function JournalSettings({ me, onPreferences }: { me: Me; onPreferences: 
         await journalRequest("/api/auth/change-password", { method: "POST", body: { currentPassword, newPassword, revokeOtherSessions: true } });
         if (alive.current) { setCurrentPassword(""); setNewPassword(""); setConfirmation(""); setNotice("Password diganti. Sesi di perangkat lain telah dicabut."); }
       } else {
-        const preferences = await journalRequest<Preferences>("/v1/me/preferences", { method: "PATCH", body: { theme, palette } });
+        const preferences = await journalRequest<Preferences>("/v1/me/preferences", { method: "PATCH", body: { palette } });
         if (alive.current) { onPreferences(preferences); setNotice("Tampilan tersimpan untuk akunmu."); }
       }
     } catch (error) { if (alive.current) setProblem(journalError(error)); }
@@ -35,9 +34,8 @@ export function JournalSettings({ me, onPreferences }: { me: Me; onPreferences: 
     {open && <JournalDialog title="Tampilan & akun" busy={busy} onClose={() => { setOpen(false); setCurrentPassword(""); setNewPassword(""); setConfirmation(""); }}>
     <div className="j-tabs"><button className="j-button" aria-pressed={tab === "appearance"} onClick={() => setTab("appearance")}>Tampilan</button><button className="j-button" aria-pressed={tab === "password"} onClick={() => setTab("password")}>Password</button></div>
     {tab === "appearance" ? <form className="j-form" onSubmit={event => save(event)}>
-      <label>Tema tampilan<select value={theme} onChange={event => setTheme(event.target.value as Preferences["theme"])}><option value="system">Ikuti perangkat</option><option value="light">Terang</option><option value="dark">Gelap</option></select></label>
-      <label>Aksen<select value={palette} onChange={event => setPalette(event.target.value as Preferences["palette"])}><option value="neutral">Chill6</option><option value="rose">Mawar</option><option value="sage">Daun</option></select></label>
-      <small>Hanya mengubah tampilanmu, bukan halaman milik anggota lain.</small><button className="j-button" disabled={busy}>Simpan tampilan</button>
+      <label>Aksen<select value={palette} onChange={event => setPalette(event.target.value as Preferences["palette"])}><option value="neutral">Chill6 (ikut aksen situs)</option><option value="rose">Mawar</option><option value="sage">Daun</option></select></label>
+      <small>Terang/gelap ikut tombol di sebelah logo. Aksen hanya mengubah tampilanmu, bukan halaman milik anggota lain.</small><button className="j-button" disabled={busy}>Simpan tampilan</button>
     </form> :
     <form className="j-form" onSubmit={event => save(event, true)}>
       <label>Password sekarang<input type="password" autoComplete="current-password" value={currentPassword} onChange={event => setCurrentPassword(event.target.value)} minLength={12} maxLength={128} required /></label>

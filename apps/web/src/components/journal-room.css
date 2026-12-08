@@ -3,8 +3,9 @@
   min-height: 100svh; background: var(--j-bg); color: var(--j-text); color-scheme: dark;
   font-family: var(--font-sans, "Geist Variable", system-ui, sans-serif); font-size: 16px; line-height: 1.6;
 }
-.j-room[data-theme="light"] { --j-bg: #faf9f5; --j-panel: #f0efe8; --j-hover: #e9e8de; --j-text: #293229; --j-muted: #636b60; --j-line: #d8dcd2; --j-accent: #ead27b; --j-accent-text: #282617; color-scheme: light; }
-@media (prefers-color-scheme: light) { .j-room[data-theme="system"] { --j-bg: #faf9f5; --j-panel: #f0efe8; --j-hover: #e9e8de; --j-text: #293229; --j-muted: #636b60; --j-line: #d8dcd2; --j-accent: #ead27b; --j-accent-text: #282617; color-scheme: light; } }
+/* Light/dark and the Chill6 accent follow the site-wide toggle and picker (html.light, html[data-accent]). */
+html.light .j-room { --j-bg: #faf9f5; --j-panel: #f0efe8; --j-hover: #e9e8de; --j-text: #293229; --j-muted: #636b60; --j-line: #d8dcd2; --j-accent: #ead27b; --j-accent-text: #282617; color-scheme: light; }
+html[data-accent="pink"] .j-room[data-palette="neutral"] { --j-accent: #ffb3c8; --j-accent-text: #3d1e25; }
 .j-room[data-palette="rose"] { --j-accent: #edbec5; --j-accent-text: #3d1e25; }
 .j-room[data-palette="sage"] { --j-accent: #bad0ad; --j-accent-text: #20321c; }
 .j-room *, .j-room *::before, .j-room *::after { box-sizing: border-box; }
@@ -20,6 +21,7 @@
 .j-room label :is(input,textarea,select) { font-size: 16px; font-weight: 400; }
 .j-room small, .j-muted { font-size: 13px; color: var(--j-muted); line-height: 1.6; }
 .j-top { height: 76px; padding: 0 40px; display: flex; align-items: center; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--j-line); }
+.j-brand-row { display: flex; align-items: center; gap: 4px; }
 .j-brand { font-size: 24px; font-weight: 750; letter-spacing: -1px; color: var(--j-text); text-decoration: none; white-space: nowrap; }
 .j-brand span { color: var(--j-muted); font-weight: 400; font-size: 17px; letter-spacing: -.4px; }
 .j-brand span:first-child { margin: 0 10px; opacity: .5; }
