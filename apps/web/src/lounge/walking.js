@@ -63,7 +63,10 @@ export class AvatarWalker {
       if(!visible(object))return;
       if(object.isMesh) {
         const material=object.material.name;
-        if((object.parent?.name==='island'&&['grass','grass-light','grass-dark'].includes(material))||parentNamed(object,'paths')||(parentNamed(object,'cabin')&&material==='path'))this.surfaces.push(object);
+        if((object.parent?.name==='island'&&['grass','grass-light','grass-dark'].includes(material))||parentNamed(object,'terrain-grass')||parentNamed(object,'paths')||(parentNamed(object,'cabin')&&material==='path')) {
+          object.geometry.computeBoundingBox();
+          this.surfaces.push(object);
+        }
         if(parentNamed(object,'cabin')&&material==='wall')addObstacle(object);
         if(object.name==='pond-surface'||object.name==='stream')this.water.push(object);
         if(object.parent?.name==='shrubs'||object.parent?.name==='garden-rocks')addObstacle(object);
@@ -106,7 +109,7 @@ export class AvatarWalker {
     // Four footprint probes prevent the body from crossing the actual irregular cliff edge.
     for(const [dx,dz] of [[radius,0],[-radius,0],[0,radius],[0,-radius]]) {
       this.ray.ray.origin.set(x+dx,10,z+dz);
-      if(!this.ray.intersectObject(this.boundary,false).length)return NaN;
+      if(!this.ray.intersectObject(this.boundary,true).length)return NaN;
     }
     this.ray.ray.origin.set(x,10,z);
     const floor=this.ray.intersectObjects(this.surfaces,false).find(hit=>hit.face.normal.y>.45);

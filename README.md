@@ -36,10 +36,25 @@ Open [http://localhost:3001](http://localhost:3001) in your browser to see the w
 Use click/tap or WASD/arrow keys to walk, drag to orbit, and click the avatar to open
 the existing private Journal. The in-game settings include gender, appearance,
 island atmosphere, and full-scene JSON import/export.
+The enlarged default island follows a shared elevation map: a northwest ridge,
+a level cabin shelf, a lower meadow, and an eastern spring–pond–outlet watershed.
+The uphill trail winds around the slope; furnishings leave the walking routes clear.
+Terrain uses bounded JSON mesh patches so walking can reject distant geometry before raycasting.
+
+Author terrain heights, outline, waterways, paths and placements in
+`apps/web/src/lounge/island-map.json`; reusable models, materials and default
+settings live in `lounge.assets.json` beside it. Run `bun run build:lounge` from
+`apps/web` to regenerate the complete `lounge.config.json` and
+`public/lounge-elevation-map.svg`. Development and build commands run this automatically.
+The map contours and 3D terrain use the same grid triangles; labels read the source heights.
+Do not hand-edit generated defaults: edit the source JSON and regenerate.
 
 Configuration and the last avatar position are saved only in the current browser
 (`chill6-lounge-config-v2`); there is no account synchronization. The default scene
 and movement parameters live in `src/lounge/lounge.config.json`.
+Existing saved/imported islands are never overwritten automatically. Settings →
+“Gunakan layout terbaru” applies the new layout and camera while preserving avatar,
+atmosphere, and decoration preferences; it resets the avatar to the new starting point.
 
 Run `bun run build` and `bun run check-types` from the repository root. The build
 includes both HTML entries; `scripts/pages.mjs` preserves the Lounge entry while

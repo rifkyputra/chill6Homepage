@@ -121,6 +121,7 @@ function effectiveVisible(object) {
 }
 function syncUI() {
   const values = {time:config.settings.time,biome:config.settings.biome,...config.settings.avatar};
+  $('#island-update').hidden = config.scene.object.userData?.layout === defaults.scene.object.userData?.layout;
   for(const key of ['time','biome','gender','outfit','skin']) for(const button of all(`[data-${key}]`)) button.setAttribute('aria-pressed',String(button.dataset[key] === values[key]));
   for(const key of ['cabin','water','flowers','lights']) $('#'+key).checked = config.settings.decor[key];
   $('#hat').checked = config.settings.avatar.hat;
@@ -271,6 +272,11 @@ for(const key of ['cabin','water','flowers','lights','hat','motion'])$('#'+key).
   apply();if(['cabin','water','lights'].includes(key))walker.rebuild();save();
 };
 $('#reset').onclick=()=>{adopt(structuredClone(defaults));save();notice('Pulau kembali ke konfigurasi awal.');};
+$('#update-island').onclick=()=>{
+  const next=structuredClone(defaults);
+  next.settings=structuredClone(config.settings);
+  adopt(next);save();notice('Layout baru diterapkan. Pilihan karakter dan suasana tetap.');
+};
 $('#export-json').onclick=()=>{
   const json=save(),url=URL.createObjectURL(new Blob([json],{type:'application/json'}));
   const link=document.createElement('a');link.href=url;link.download='lounge.config.json';link.click();
@@ -310,6 +316,7 @@ try {
   try{const saved=localStorage.getItem(storageKey);if(saved)initial=validateConfig(JSON.parse(saved));}catch{notice('JSON tersimpan tidak dapat dibaca; konfigurasi awal ditampilkan.');}
   adopt(initial);save();render();
   $('#scene-status').hidden=true;host.dataset.ready='true';requestAnimationFrame(animate);
+  if(!$('#island-update').hidden)notice('Layout pulau baru tersedia. Buka Pengaturan → Gunakan layout terbaru.');
 } catch(error) {
   $('#scene-status').replaceChildren();const text=document.createElement('span');text.textContent=`Pulau belum dapat ditampilkan: ${error.message}`;$('#scene-status').append(text);
   const retry=document.createElement('button');retry.textContent='Muat ulang';retry.className='secondary';retry.onclick=()=>location.reload();$('#scene-status').append(retry);
