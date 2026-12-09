@@ -1,0 +1,320 @@
+import '@fontsource-variable/geist';
+import * as THREE from 'three';
+import {AvatarWalker} from './walking.js';
+
+const $ = selector => document.querySelector(selector);
+const all = selector => [...document.querySelectorAll(selector)];
+const host = $('#scene');
+const storageKey = 'chill6-lounge-config-v2';
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const settingsDialog = $('#settings');
+const characterLink = $('#character-link');
+const characterName = $('#character-name');
+const loader = new THREE.ObjectLoader();
+const requiredObjects = ['island','terrain-grass','avatar','hat','body-male','body-female','hair-male','hair-female','cabin','water','flowers','lights','fireflies','hemisphere','sun','rim','porch-light'];
+const requiredMaterials = ['grass','grass-light','grass-dark','leaf','leaf-light','leaf-dark','outfit','skin','glow'];
+let config, defaults, scene, walker, objects = {}, materials = new Map(), animated = [], pickables = [];
+let needsRender = true, noticeTimer, wheelTimer;
+
+function notice(message) {
+  clearTimeout(noticeTimer);
+  $('#notice').textContent = message;
+  $('#notice').hidden = false;
+  noticeTimer = setTimeout(() => { $('#notice').hidden = true; }, 5000);
+}
+function validateConfig(value) {
+  const fail = message => { throw new Error(message); };
+  const number = (n,min,max) => typeof n === 'number' && Number.isFinite(n) && n >= min && n <= max;
+  const hex = n => typeof n === 'string' && /^#[0-9a-f]{6}$/i.test(n);
+  if(value?.format !== 'chill6.lounge' || value.version !== 2) fail('Gunakan JSON konfigurasi Lounge versi 2.');
+  if(!value.scene?.object || value.scene.object.type !== 'Scene') fail('Scene 3D tidak ditemukan.');
+  if(value.scene.images?.length || value.scene.textures?.length) fail('Konfigurasi ini hanya menerima aset 3D lokal tanpa tekstur eksternal.');
+  const camera = value.camera, settings = value.settings;
+  if(!camera || !Array.isArray(camera.target) || camera.target.length !== 3 || !camera.target.every(n=>number(n,-100,100)) || !number(camera.azimuth,-100,100) || !number(camera.elevation,.2,1.2) || !number(camera.zoom,.6,2) || !number(camera.frameHeight,6,60) || !number(camera.frameWidth,8,60) || !number(camera.near,.01,5) || !number(camera.far,20,500)) fail('Konfigurasi kamera tidak valid.');
+  if(!number(value.renderer?.exposure,.2,3) || !number(value.renderer?.maxPixelRatio,.5,2)) fail('Konfigurasi renderer tidak valid.');
+  if(!['day','dusk','night'].includes(settings?.time) || !['moss','bloom'].includes(settings?.biome) || typeof settings.motion !== 'boolean') fail('Konfigurasi suasana tidak valid.');
+  if(!['male','female'].includes(settings.avatar?.gender) || !hex(settings.avatar.outfit) || !hex(settings.avatar.skin) || typeof settings.avatar.hat !== 'boolean') fail('Konfigurasi karakter tidak valid.');
+  if(!['cabin','water','flowers','lights'].every(k=>typeof settings.decor?.[k] === 'boolean')) fail('Konfigurasi dekorasi tidak lengkap.');
+  if(value.movement && !Object.entries({speed:[.2,6],radius:[.15,.6],gridSize:[.15,.5],maxStep:[.1,.6],floorOffset:[0,.1],stride:[.5,3],turnSpeed:[2,30],gaitAmplitude:[0,.8],bob:[0,.1]}).every(([key,[min,max]])=>number(value.movement[key],min,max))) fail('Konfigurasi gerakan tidak valid.');
+  for(const key of ['day','dusk','night']) {
+    const theme = value.themes?.time?.[key];
+    if(!theme || typeof theme.name !== 'string' || !hex(theme.sun) || typeof theme.background !== 'string' || theme.background.length > 300 || !/^radial-gradient\([#a-z0-9%,.()\s-]+\)$/i.test(theme.background) || !['sunIntensity','hemiIntensity','rimIntensity','glow'].every(k=>number(theme[k],0,10))) fail('Preset pencahayaan tidak valid.');
+  }
+  for(const key of ['moss','bloom']) if(!['grass','grass-light','grass-dark','leaf','leaf-light','leaf-dark'].every(k=>hex(value.themes?.biome?.[key]?.[k]))) fail('Preset warna tidak lengkap.');
+  const allowedGeometry = new Set(['BoxGeometry','BufferGeometry','CylinderGeometry','IcosahedronGeometry','RingGeometry','TubeGeometry','ExtrudeGeometry']);
+  if(!Array.isArray(value.scene.geometries) || value.scene.geometries.length > 300 || !Array.isArray(value.scene.materials) || value.scene.materials.length > 200 || (value.scene.shapes?.length ?? 0) > 100) fail('Jumlah aset 3D tidak didukung.');
+  for(const geometry of value.scene.geometries) {
+    if(!allowedGeometry.has(geometry.type)) fail('Jenis geometri tidak didukung.');
+    if(geometry.detail !== undefined && !number(geometry.detail,0,3)) fail('Detail geometri terlalu tinggi.');
+    for(const key of ['widthSegments','heightSegments','depthSegments','radialSegments','tubularSegments','thetaSegments']) if(geometry[key] !== undefined && !number(geometry[key],1,128)) fail('Geometri terlalu kompleks.');
+    if(geometry.type === 'ExtrudeGeometry' && (geometry.options?.extrudePath || (geometry.options?.steps ?? 1) > 32 || (geometry.options?.curveSegments ?? 12) > 64 || (geometry.options?.bevelSegments ?? 3) > 16)) fail('Geometri ekstrusi tidak didukung.');
+  }
+  if(!value.scene.materials.every(m=>['MeshStandardMaterial','MeshBasicMaterial'].includes(m.type))) fail('Jenis material tidak didukung.');
+  const types = new Set(['Scene','Group','Mesh','HemisphereLight','DirectionalLight','PointLight']);
+  const names = new Set(), ids = new Set(); let count = 0;
+  function walk(node,depth=0) {
+    if(++count > 3000 || depth > 20 || !types.has(node.type) || typeof node.uuid !== 'string' || ids.has(node.uuid)) fail('Struktur scene tidak valid.');
+    ids.add(node.uuid); names.add(node.name);
+    if(node.shadow?.mapSize?.some(n=>!number(n,1,2048))) fail('Resolusi bayangan terlalu tinggi.');
+    if(node.matrix && (node.matrix.length !== 16 || !node.matrix.every(n=>number(n,-1000,1000)))) fail('Posisi objek tidak valid.');
+    for(const child of node.children ?? []) walk(child,depth+1);
+  }
+  walk(value.scene.object);
+  if(!requiredObjects.every(name=>names.has(name)) || !requiredMaterials.every(name=>value.scene.materials.some(m=>m.name===name))) fail('Objek atau material wajib Lounge tidak lengkap.');
+  return value;
+}
+
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({antialias:true,alpha:true,powerPreference:'low-power'});
+} catch(error) {
+  $('#scene-status').textContent = '3D tidak tersedia. Gunakan browser yang mendukung WebGL.';
+  throw error;
+}
+renderer.setClearColor(0x000000,0);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+host.appendChild(renderer.domElement);
+const camera = new THREE.OrthographicCamera(-10,10,6,-6,.1,150);
+const target = new THREE.Vector3();
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2();
+const projectedTop = new THREE.Vector3(), projectedFoot = new THREE.Vector3(), worldPosition = new THREE.Vector3();
+
+function disposeScene(oldScene) {
+  if(!oldScene) return;
+  const geometries = new Set(), mats = new Set();
+  oldScene.traverse(object => {
+    if(object.geometry) geometries.add(object.geometry);
+    if(object.material) for(const m of Array.isArray(object.material) ? object.material : [object.material]) mats.add(m);
+    if(object.shadow?.map) object.shadow.map.dispose();
+  });
+  for(const geometry of geometries) geometry.dispose();
+  for(const mat of mats) mat.dispose();
+}
+function restoreMotion() { for(const entry of animated) entry.object.position.y = entry.y; }
+function snapshot() {
+  restoreMotion();
+  walker?.restPose();
+  scene.updateMatrixWorld(true);
+  config.scene = scene.toJSON();
+  needsRender = true;
+  return JSON.stringify(config);
+}
+function save() {
+  const json = snapshot();
+  $('#config-size').textContent = `${Math.round(new Blob([json]).size/1024)} KB · scene lengkap · versi 2`;
+  try {
+    localStorage.setItem(storageKey,json);
+    $('#save-state').textContent = 'JSON tersimpan di browser';
+  } catch {
+    $('#save-state').textContent = 'Belum tersimpan — unduh JSON';
+    notice('Browser tidak dapat menyimpan konfigurasi. Gunakan Unduh konfigurasi JSON.');
+  }
+  return json;
+}
+function effectiveVisible(object) {
+  for(let current=object;current;current=current.parent) if(!current.visible) return false;
+  return true;
+}
+function syncUI() {
+  const values = {time:config.settings.time,biome:config.settings.biome,...config.settings.avatar};
+  for(const key of ['time','biome','gender','outfit','skin']) for(const button of all(`[data-${key}]`)) button.setAttribute('aria-pressed',String(button.dataset[key] === values[key]));
+  for(const key of ['cabin','water','flowers','lights']) $('#'+key).checked = config.settings.decor[key];
+  $('#hat').checked = config.settings.avatar.hat;
+  $('#motion').checked = config.settings.motion && !reducedMotion.matches;
+  $('#motion').disabled = reducedMotion.matches;
+  $('#motion').title = reducedMotion.matches ? 'Mengikuti pengaturan kurangi gerakan perangkat.' : '';
+  $('#zoom-value').textContent = `${Math.round(config.camera.zoom*100)}%`;
+}
+function apply() {
+  const settings = config.settings, theme = config.themes.time[settings.time];
+  $('#lounge').dataset.time = settings.time;
+  $('#lounge').style.background = theme.background;
+  $('#world-name').textContent = settings.biome === 'bloom' ? theme.name.replace('Taman','Kebun sakura') : theme.name;
+  objects.sun.color.set(theme.sun); objects.sun.intensity = theme.sunIntensity;
+  objects.hemisphere.intensity = theme.hemiIntensity; objects.rim.intensity = theme.rimIntensity;
+  materials.get('glow').emissiveIntensity = theme.glow;
+  objects['porch-light'].intensity = settings.time === 'night' ? 2.5 : .8;
+  for(const name of ['grass','grass-light','grass-dark','leaf','leaf-light','leaf-dark']) materials.get(name).color.set(config.themes.biome[settings.biome][name]);
+  materials.get('outfit').color.set(settings.avatar.outfit); materials.get('skin').color.set(settings.avatar.skin);
+  objects.hat.visible = settings.avatar.hat;
+  for(const gender of ['male','female']) for(const part of ['body','hair']) objects[`${part}-${gender}`].visible = settings.avatar.gender === gender;
+  for(const [name,visible] of Object.entries(settings.decor)) objects[name].visible = visible;
+  objects.fireflies.visible = settings.time !== 'day';
+  if(!settings.motion || reducedMotion.matches) restoreMotion();
+  renderer.toneMappingExposure = config.renderer.exposure;
+  renderer.setPixelRatio(Math.min(devicePixelRatio,config.renderer.maxPixelRatio));
+  pickables = []; scene.traverse(object => {if(object.isMesh && effectiveVisible(object) && !['atmosphere','fireflies'].some(name=>object.parent?.name===name)) pickables.push(object);});
+  syncUI(); needsRender = true;
+}
+function size() {
+  if(!config) return;
+  const width = host.clientWidth, height = host.clientHeight, aspect = width/height, c = config.camera;
+  const frameHeight = Math.max(c.frameHeight,c.frameWidth/aspect) / c.zoom;
+  camera.left = -frameHeight*aspect/2; camera.right = -camera.left;
+  camera.top = frameHeight/2; camera.bottom = -camera.top;
+  camera.near = c.near; camera.far = c.far;
+  target.fromArray(c.target);
+  const distance = 30;
+  camera.position.set(Math.sin(c.azimuth)*Math.cos(c.elevation),Math.sin(c.elevation),Math.cos(c.azimuth)*Math.cos(c.elevation)).multiplyScalar(distance).add(target);
+  camera.lookAt(target); camera.updateProjectionMatrix();
+  renderer.setSize(width,height); syncUI(); needsRender = true;
+}
+function adopt(value) {
+  validateConfig(value);
+  const nextScene = loader.parse(value.scene);
+  const nextObjects = Object.fromEntries(requiredObjects.map(name=>[name,nextScene.getObjectByName(name)]));
+  const nextMaterials = new Map();
+  nextScene.traverse(object => {if(object.material) for(const m of Array.isArray(object.material)?object.material:[object.material]) nextMaterials.set(m.name,m);});
+  if(!requiredObjects.every(name=>nextObjects[name]) || !requiredMaterials.every(name=>nextMaterials.has(name))) {disposeScene(nextScene);throw new Error('Scene tidak dapat dimuat lengkap.');}
+  const movement = value.movement ?? structuredClone(defaults.movement);
+  for(const [name,visible] of Object.entries(value.settings.decor)) nextObjects[name].visible = visible;
+  let nextWalker;
+  try {nextWalker = new AvatarWalker({scene:nextScene,avatar:nextObjects.avatar,settings:movement,onStop:save,onReject:notice});}
+  catch(error) {disposeScene(nextScene);throw error;}
+  walker?.dispose();disposeScene(scene);
+  scene = nextScene; config = value; config.movement = movement; objects = nextObjects; materials = nextMaterials; walker = nextWalker;
+  animated = [];
+  scene.traverse(object=>{if(object.userData.motion) animated.push({object,y:object.position.y,phase:object.userData.phase ?? 0,type:object.userData.motion});});
+  if(reducedMotion.matches) config.settings.motion = false;
+  apply(); size();
+}
+function placeCharacterLabel() {
+  objects.avatar.getWorldPosition(worldPosition);
+  const scale = objects.avatar.scale.y;
+  projectedFoot.copy(worldPosition).project(camera);
+  projectedTop.copy(worldPosition); projectedTop.y += 1.7*scale; projectedTop.project(camera);
+  const w=host.clientWidth,h=host.clientHeight;
+  const x=(projectedTop.x*.5+.5)*w, top=(-projectedTop.y*.5+.5)*h, bottom=(-projectedFoot.y*.5+.5)*h;
+  const height=Math.max(44,bottom-top),width=Math.max(40,height*.56);
+  characterLink.style.left=`${x-width/2}px`; characterLink.style.top=`${top}px`; characterLink.style.width=`${width}px`; characterLink.style.height=`${height}px`;
+  characterName.style.left=`${x}px`; characterName.style.top=`${top-12}px`;
+  const offscreen = x < 0 || x > w || bottom < 0 || top > h;
+  characterLink.hidden=offscreen; characterName.hidden=offscreen;
+  const marker = $('#walk-target');
+  marker.hidden = !walker.goal;
+  if(walker.goal) {
+    projectedFoot.copy(walker.goal);projectedFoot.y += .06;projectedFoot.project(camera);
+    marker.style.left = `${(projectedFoot.x*.5+.5)*w}px`;marker.style.top = `${(-projectedFoot.y*.5+.5)*h}px`;
+  }
+}
+function render() { scene.updateMatrixWorld(); renderer.render(scene,camera); placeCharacterLabel(); needsRender=false; }
+function sceneHit(event) {
+  const rect=host.getBoundingClientRect();
+  pointer.set((event.clientX-rect.left)/rect.width*2-1,-(event.clientY-rect.top)/rect.height*2+1);
+  raycaster.setFromCamera(pointer,camera);
+  return raycaster.intersectObjects(pickables,false)[0];
+}
+function isAvatarHit(event) {
+  const hit = sceneHit(event);
+  for(let node=hit?.object;node;node=node.parent) if(node===objects.avatar) return true;
+  return false;
+}
+let gesture=null;
+host.addEventListener('pointerdown',event=>{
+  if(event.button!==0 || !scene) return;
+  host.focus({preventScroll:true});
+  gesture={id:event.pointerId,x:event.clientX,y:event.clientY,azimuth:config.camera.azimuth,elevation:config.camera.elevation,moved:false};
+  host.setPointerCapture(event.pointerId);
+});
+host.addEventListener('pointermove',event=>{
+  if(!scene) return;
+  if(gesture && gesture.id===event.pointerId) {
+    const dx=event.clientX-gesture.x,dy=event.clientY-gesture.y;
+    if(Math.hypot(dx,dy)>6) gesture.moved=true;
+    if(gesture.moved){config.camera.azimuth=gesture.azimuth-dx*.006;config.camera.elevation=THREE.MathUtils.clamp(gesture.elevation+dy*.003,.28,.95);size();}
+  } else {
+    const hit=isAvatarHit(event);host.style.cursor=hit?'pointer':'grab';characterName.dataset.hover=String(hit);
+  }
+});
+host.addEventListener('pointerleave',()=>{characterName.dataset.hover='false';});
+host.addEventListener('pointerup',event=>{
+  if(!gesture || gesture.id!==event.pointerId) return;
+  const moved=gesture.moved;gesture=null;
+  if(moved) save();
+  else if(isAvatarHit(event)) characterLink.click();
+  else {const hit=sceneHit(event);if(hit&&walker.goTo(hit.point)){clearTimeout(noticeTimer);$('#notice').hidden=true;}needsRender=true;}
+});
+for(const name of ['pointercancel','lostpointercapture']) host.addEventListener(name,()=>{if(gesture?.moved)save();gesture=null;});
+document.addEventListener('keydown',event=>{
+  if(!walker || settingsDialog.open || event.ctrlKey || event.metaKey || event.altKey || event.target.closest('input,textarea,select,[contenteditable="true"]')) return;
+  if(walker.hold(event.code,true))event.preventDefault();
+});
+document.addEventListener('keyup',event=>{if(walker?.hold(event.code,false))event.preventDefault();});
+function stopWalking(){walker?.stop();needsRender=true;}
+window.addEventListener('blur',stopWalking);
+window.addEventListener('pagehide',stopWalking);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopWalking();});
+characterLink.addEventListener('click',stopWalking);
+function zoomBy(delta,commit=true) {config.camera.zoom=THREE.MathUtils.clamp(config.camera.zoom+delta,.7,1.6);size();if(commit)save();}
+host.addEventListener('wheel',event=>{if(!config)return;event.preventDefault();zoomBy(event.deltaY>0?-.05:.05,false);clearTimeout(wheelTimer);wheelTimer=setTimeout(save,200);},{passive:false});
+$('#turn').onclick=()=>{config.camera.azimuth+=Math.PI/4;size();save();};
+$('#zoom-in').onclick=()=>zoomBy(.1);$('#zoom-out').onclick=()=>zoomBy(-.1);
+$('#home-view').onclick=()=>{config.camera=structuredClone(defaults.camera);size();save();};
+$('#fullscreen').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await $('#lounge').requestFullscreen();}catch{notice('Layar penuh tidak tersedia di browser ini.');}};
+$('#open-settings').onclick=()=>{stopWalking();settingsDialog.showModal();};
+$('#close-settings').onclick=()=>settingsDialog.close();
+settingsDialog.addEventListener('close',()=>$('#open-settings').focus());
+settingsDialog.addEventListener('click',event=>{if(event.target===settingsDialog){const rect=settingsDialog.getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)settingsDialog.close();}});
+const tabs=all('[role="tab"]');
+function selectTab(tab){for(const t of tabs){const active=t===tab;t.setAttribute('aria-selected',String(active));t.tabIndex=active?0:-1;$('#'+t.getAttribute('aria-controls')).hidden=!active;}}
+for(const tab of tabs){tab.onclick=()=>selectTab(tab);tab.onkeydown=event=>{let i=tabs.indexOf(tab);if(event.key==='ArrowRight')i=(i+1)%tabs.length;else if(event.key==='ArrowLeft')i=(i+tabs.length-1)%tabs.length;else if(event.key==='Home')i=0;else if(event.key==='End')i=tabs.length-1;else return;event.preventDefault();selectTab(tabs[i]);tabs[i].focus();};}
+for(const key of ['time','biome','gender','outfit','skin'])for(const button of all(`[data-${key}]`))button.onclick=()=>{
+  if(['time','biome'].includes(key))config.settings[key]=button.dataset[key];else config.settings.avatar[key]=button.dataset[key];
+  apply();save();
+};
+for(const key of ['cabin','water','flowers','lights','hat','motion'])$('#'+key).onchange=event=>{
+  if(key==='hat')config.settings.avatar.hat=event.target.checked;else if(key==='motion')config.settings.motion=event.target.checked;else config.settings.decor[key]=event.target.checked;
+  apply();if(['cabin','water','lights'].includes(key))walker.rebuild();save();
+};
+$('#reset').onclick=()=>{adopt(structuredClone(defaults));save();notice('Pulau kembali ke konfigurasi awal.');};
+$('#export-json').onclick=()=>{
+  const json=save(),url=URL.createObjectURL(new Blob([json],{type:'application/json'}));
+  const link=document.createElement('a');link.href=url;link.download='lounge.config.json';link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);$('#import-result').textContent='JSON lengkap diunduh. File ini bisa dimuat kembali lewat Muat file JSON.';
+};
+$('#import-json').onclick=()=>$('#json-file').click();
+$('#json-file').onchange=async event=>{
+  const file=event.target.files[0];if(!file)return;
+  try {
+    if(file.size>4*1024*1024)throw new Error('File JSON maksimal 4 MB.');
+    const value=JSON.parse(await file.text());adopt(value);save();
+    $('#import-result').textContent='Konfigurasi dimuat. Scene, karakter, dan kamera mengikuti file JSON.';
+    notice('Konfigurasi JSON berhasil dimuat.');
+  } catch(error) {$('#import-result').textContent=`Tidak dapat memuat: ${error.message.replace(/\.$/,'')}. Konfigurasi sebelumnya tetap digunakan.`;}
+  finally {event.target.value='';}
+};
+reducedMotion.addEventListener('change',()=>{if(!config)return;if(reducedMotion.matches)config.settings.motion=false;apply();save();});
+new ResizeObserver(size).observe(host);
+let previous=0;
+function animate(time) {
+  requestAnimationFrame(animate);
+  if(!scene||document.hidden||time-previous<33)return;
+  const dt=Math.min((time-previous)*.001,.05);previous=time;
+  if(walker.update(dt,config.camera.azimuth,reducedMotion.matches))needsRender=true;
+  if(config.settings.motion&&!reducedMotion.matches) {
+    const t=time*.001;
+    for(const entry of animated){if(entry.type==='firefly')entry.object.position.y=entry.y+Math.sin(t*.45+entry.phase)*.13;else if(entry.type==='mist')entry.object.position.y=entry.y+Math.sin(t*1.3+entry.phase)*.045;}
+    needsRender=true;
+  }
+  if(needsRender)render();
+}
+async function start() {
+try {
+  const response=await fetch(new URL('./lounge.config.json',import.meta.url));if(!response.ok)throw new Error(`Konfigurasi tidak tersedia (${response.status}).`);
+  defaults=validateConfig(await response.json());
+  let initial=structuredClone(defaults);
+  try{const saved=localStorage.getItem(storageKey);if(saved)initial=validateConfig(JSON.parse(saved));}catch{notice('JSON tersimpan tidak dapat dibaca; konfigurasi awal ditampilkan.');}
+  adopt(initial);save();render();
+  $('#scene-status').hidden=true;host.dataset.ready='true';requestAnimationFrame(animate);
+} catch(error) {
+  $('#scene-status').replaceChildren();const text=document.createElement('span');text.textContent=`Pulau belum dapat ditampilkan: ${error.message}`;$('#scene-status').append(text);
+  const retry=document.createElement('button');retry.textContent='Muat ulang';retry.className='secondary';retry.onclick=()=>location.reload();$('#scene-status').append(retry);
+  console.error(error);
+}
+
+}
+void start();

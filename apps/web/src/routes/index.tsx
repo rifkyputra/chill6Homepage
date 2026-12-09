@@ -68,7 +68,7 @@ const HIGHLIGHTS: Highlight[] = [
 	},
 ];
 
-const ROOMS = ["Top-up", "Cerita", "Games", "Ulasan", "Jurnal"] as const;
+const ROOMS = ["Top-up", "Cerita", "Games", "Ulasan", "Lounge"] as const;
 type Room = (typeof ROOMS)[number];
 
 function Home() {
@@ -91,7 +91,7 @@ function Home() {
 					</p>
 					<p className="mt-2 text-ink-500 text-sm leading-relaxed">
 						Aplikasi premium dan top-up lewat WhatsApp, cerita yang kamu pilih
-						jalannya, mini games, ulasan tempat tanpa nama, dan jurnal pribadi.
+						jalannya, mini games, ulasan tempat tanpa nama, dan pulau 3D di Lounge.
 					</p>
 				</div>
 			</section>
@@ -129,10 +129,11 @@ function Home() {
 						href="/ulasan"
 					/>
 					<NewCard
-						kind="Baru dibuka · perlu login"
-						title="Jurnal pribadi"
-						category="Jurnal"
-						href="/jurnal"
+						kind="Baru dibuka"
+						title="Pulau 3D"
+						category="Lounge"
+						href="/lounge"
+						fullPage
 					/>
 				</div>
 			</section>
@@ -173,11 +174,13 @@ function NewCard({
 	title,
 	category,
 	href,
+	fullPage = false,
 }: {
 	kind: string;
 	title: string;
 	category: string;
 	href: string;
+	fullPage?: boolean;
 }) {
 	const body = (
 		<>
@@ -190,7 +193,7 @@ function NewCard({
 	);
 	const cls =
 		"flex flex-col justify-between gap-8 rounded-card bg-ink-800 p-3 transition-colors hover:bg-ink-700";
-	return href.startsWith("/") ? (
+	return href.startsWith("/") && !fullPage ? (
 		<Link to={href} className={cls}>
 			{body}
 		</Link>
@@ -272,16 +275,17 @@ function RoomPane({ room }: { room: Room }) {
 			</div>
 		);
 	}
-	if (room === "Jurnal") {
+	if (room === "Lounge") {
 		return (
 			<div className="rounded-card bg-ink-800 p-4">
-				<p className="font-semibold">Tempat untuk tulisanmu</p>
+				<p className="font-semibold">Pulaumu, karaktermu</p>
 				<p className="mt-1 max-w-prose text-ink-500 text-sm">
-					Masuk dengan akun untuk menulis di buku pribadi atau buku bersama
-					orang yang kamu undang. Draf hanya bisa dibaca penulisnya; tulisan
-					yang diterbitkan di buku bersama bisa dibaca anggotanya.
+					Jalan-jalan di pulau 3D, atur suasana dan karakter sesuai keinginanmu.
+					Klik karakter untuk membuka jurnal. Konfigurasi pulau disimpan di browser ini.
 				</p>
-				<MoreLink to="/jurnal">Buka jurnal</MoreLink>
+				<a href="/lounge" className="mt-4 inline-block font-mono text-sun text-xs">
+					<RollText>Masuk Lounge</RollText> →
+				</a>
 			</div>
 		);
 	}
@@ -301,7 +305,7 @@ function MoreLink({
 	to,
 	children,
 }: {
-	to: "/topup" | "/ulasan" | "/jurnal";
+	to: "/topup" | "/ulasan";
 	children: string;
 }) {
 	return (

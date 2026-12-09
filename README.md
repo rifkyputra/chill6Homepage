@@ -29,6 +29,24 @@ bun dev
 
 Open [http://localhost:3001](http://localhost:3001) in your browser to see the web application.
 
+## Lounge
+
+`/lounge` is the customizable 3D island, built from `apps/web/lounge.html` and
+`apps/web/src/lounge/` as a native Vite page alongside the React application.
+Use click/tap or WASD/arrow keys to walk, drag to orbit, and click the avatar to open
+the existing private Journal. The in-game settings include gender, appearance,
+island atmosphere, and full-scene JSON import/export.
+
+Configuration and the last avatar position are saved only in the current browser
+(`chill6-lounge-config-v2`); there is no account synchronization. The default scene
+and movement parameters live in `src/lounge/lounge.config.json`.
+
+Run `bun run build` and `bun run check-types` from the repository root. The build
+includes both HTML entries; `scripts/pages.mjs` preserves the Lounge entry while
+adding its canonical metadata and sitemap entry. Deployment remains `bun run deploy`
+to the existing `gh-pages` branch. Journal API deployment is separate and unchanged.
+
+
 ## Environment Configuration
 
 This project supports multiple environments (development, staging, production) with different configurations. See [ENVIRONMENT_SETUP.md](./ENVIRONMENT_SETUP.md) for detailed setup instructions.

@@ -30,9 +30,9 @@ export default function Header() {
 					<Link to="/ulasan" className={`${pill} [&.active]:bg-ink-800`}>
 						<RollText>Ulasan</RollText>
 					</Link>
-					<Link to="/jurnal" className={`${pill} [&.active]:bg-ink-800`}>
-						<RollText>Jurnal</RollText>
-					</Link>
+					<a href="/lounge" className={pill}>
+						<RollText>Lounge</RollText>
+					</a>
 				</div>
 				<Link to="/topup" className={`${pill} ml-1 bg-sun text-night`}>
 					<RollText>Top-up cepat</RollText>

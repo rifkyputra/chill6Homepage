@@ -1,5 +1,5 @@
 // After `vite build`: write one static HTML file per route so GitHub Pages answers
-// /topup, /cerita, /games, /ulasan and /jurnal with 200 (it serves <route>.html for extensionless paths)
+// /topup, /cerita, /games, /ulasan, /lounge and /jurnal with 200 (it serves <route>.html for extensionless paths)
 // instead of the 404.html fallback. Each copy gets its own title, description and canonical URL.
 import { readFileSync, writeFileSync } from "node:fs";
 
@@ -9,7 +9,7 @@ const PAGES = {
 		path: "/",
 		title: "chill6 · top-up, cerita, games",
 		description:
-			"Aplikasi premium dan top-up lewat WhatsApp, cerita interaktif, mini games, ulasan tempat tanpa nama, dan jurnal pribadi dengan login.",
+			"Aplikasi premium dan top-up lewat WhatsApp, cerita interaktif, mini games, ulasan tempat tanpa nama, dan Lounge 3D dengan jurnal pribadi.",
 	},
 	topup: {
 		path: "/topup",
@@ -34,6 +34,13 @@ const PAGES = {
 		title: "Ulasan tempat · chill6",
 		description:
 			"Timeline pengalaman orang di suatu tempat, ditulis tanpa nama, lengkap dengan foto dan video.",
+	},
+	lounge: {
+		path: "/lounge",
+		title: "Lounge · chill6",
+		description:
+			"Jelajahi pulau 3D, sesuaikan karakter dan suasananya, lalu klik karakter untuk membuka jurnal pribadimu.",
+		standalone: true,
 	},
 	jurnal: {
 		path: "/jurnal",
@@ -75,7 +82,7 @@ for (const [name, page] of Object.entries(PAGES)) {
 	].join("\n    ");
 	writeFileSync(
 		`dist/${name}.html`,
-		template
+		(page.standalone ? readFileSync(`dist/${name}.html`, "utf8") : template)
 			.replace("<title>chill6</title>", head)
 			.replace(
 				"<head>",

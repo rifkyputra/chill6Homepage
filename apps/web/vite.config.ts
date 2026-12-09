@@ -25,6 +25,14 @@ export default defineConfig(({ command, mode }) => {
 	);
 
 	return {
+		build: {
+			rollupOptions: {
+				input: {
+					index: path.resolve(__dirname, "index.html"),
+					lounge: path.resolve(__dirname, "lounge.html"),
+				},
+			},
+		},
 		plugins: [
 			tailwindcss(),
 			tanstackRouter({}),
@@ -34,7 +42,7 @@ export default defineConfig(({ command, mode }) => {
 				manifest: {
 					name: "chill6",
 					short_name: "chill6",
-					description: "Top-up, cerita, games, ulasan tempat, dan jurnal pribadi.",
+					description: "Top-up, cerita, games, ulasan tempat, dan Lounge dengan jurnal pribadi.",
 					theme_color: "#141212",
 					background_color: "#141212",
 				},
@@ -49,9 +57,12 @@ export default defineConfig(({ command, mode }) => {
 						"**/media/**",
 						// MapLibre (~1 MB): fetched only when /ulasan shows a map.
 						"**/ulasan-map-*",
+						// Load the 3D island only when Lounge is opened.
+						"**/lounge*",
 					],
 					navigateFallbackDenylist: [
 						/^\/jurnal(?:\.html)?(?:[/?]|$)/,
+						/^\/lounge(?:\.html)?(?:[/?]|$)/,
 						/^\/(?:api\/auth|v1|media)(?:[/?]|$)/,
 					],
 					runtimeCaching: (
