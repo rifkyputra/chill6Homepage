@@ -33,8 +33,9 @@ Open [http://localhost:3001](http://localhost:3001) in your browser to see the w
 
 `/lounge` is the customizable 3D island, built from `apps/web/lounge.html` and
 `apps/web/src/lounge/` as a native Vite page alongside the React application.
-Use click/tap or WASD/arrow keys to walk, drag to orbit, and click the avatar to open
-the existing private Journal. The in-game settings include gender, appearance,
+Use click/tap or WASD/arrow keys to walk, drag to orbit, and click the avatar for its
+action menu: Journal opens the existing private Journal, and Pose picks a pose that lasts
+until the avatar walks. The in-game settings include gender, appearance,
 island atmosphere, and full-scene JSON import/export.
 The enlarged default island follows a shared elevation map: a northwest ridge,
 a level cabin shelf, a lower meadow, and an eastern spring–pond–outlet watershed.

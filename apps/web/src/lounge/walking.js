@@ -3,6 +3,12 @@ import * as THREE from 'three';
 const KEY_AXES = {KeyW:[0,-1],ArrowUp:[0,-1],KeyS:[0,1],ArrowDown:[0,1],KeyA:[-1,0],ArrowLeft:[-1,0],KeyD:[1,0],ArrowRight:[1,0]};
 const visible = object => {for(let node=object;node;node=node.parent)if(!node.visible)return false;return true;};
 const parentNamed = (object,name) => {for(let node=object;node;node=node.parent)if(node.name===name)return true;return false;};
+// Arm pivots hang from the shoulders: +z lifts the right arm outward, -z the left.
+export const POSES = new Map([
+  ['stand',{}],
+  ['wave',{'arm-right':2.4}],
+  ['open',{'arm-left':-1.4,'arm-right':1.4}],
+]);
 
 function prepareRig(avatar) {
   const joints = {};
@@ -25,19 +31,28 @@ function prepareRig(avatar) {
 export class AvatarWalker {
   constructor({scene,avatar,settings,onStop,onReject}) {
     this.scene=scene;this.avatar=avatar;this.settings=settings;this.onStop=onStop;this.onReject=onReject;
-    this.joints=prepareRig(avatar);this.keys=new Set();this.route=[];this.moving=false;this.phase=0;
+    this.joints=prepareRig(avatar);this.keys=new Set();this.route=[];this.moving=false;this.phase=0;this.pose='stand';
     this.baseY=avatar.position.y;this.surfaces=[];this.obstacles=[];this.water=[];this.bridges=[];
     this.ray=new THREE.Raycaster();this.ray.ray.direction.set(0,-1,0);
     this.position=new THREE.Vector3();this.candidate=new THREE.Vector3();this.local=new THREE.Vector3();
     this.box=new THREE.Box3();this.goal=null;this.rebuild();
   }
   restPose() {
-    for(const joint of Object.values(this.joints))joint.rotation.x=0;
+    for(const joint of Object.values(this.joints))joint.rotation.set(0,0,0);
     this.avatar.position.y=this.baseY;
+  }
+  // The chosen pose is transient: snapshots use restPose, and it lasts until the avatar walks.
+  applyPose() {
+    this.restPose();
+    for(const [joint,z] of Object.entries(POSES.get(this.pose)))this.joints[joint].rotation.z=z;
+  }
+  setPose(name) {
+    if(!POSES.has(name))throw new Error(`Pose tidak dikenal: ${name}`);
+    this.pose=name;this.applyPose();
   }
   stop(save=true) {
     const changed=this.moving;
-    this.keys.clear();this.route=[];this.goal=null;this.moving=false;this.restPose();
+    this.keys.clear();this.route=[];this.goal=null;this.moving=false;this.applyPose();
     if(changed&&save)this.onStop();
   }
   dispose() {this.stop(false);}
@@ -183,7 +198,7 @@ export class AvatarWalker {
   }
   move(dx,dz,dt) {
     if(Math.abs(dx)+Math.abs(dz)<.000001)return false;
-    this.restPose();this.avatar.getWorldPosition(this.position);
+    this.pose='stand';this.restPose();this.avatar.getWorldPosition(this.position);
     const x=this.position.x+dx,z=this.position.z+dz,height=this.heightAt(x,z);
     if(!Number.isFinite(height)||Math.abs(height+this.settings.floorOffset-this.position.y)>this.settings.maxStep)return false;
     this.candidate.set(x,height+this.settings.floorOffset,z);
@@ -218,7 +233,7 @@ export class AvatarWalker {
       this.joints['leg-left'].rotation.x=swing;this.joints['leg-right'].rotation.x=-swing;
       this.joints['arm-left'].rotation.x=-swing*.7;this.joints['arm-right'].rotation.x=swing*.7;
       if(!reducedMotion)this.avatar.position.y=this.baseY+Math.abs(Math.sin(this.phase))*this.settings.bob;
-    } else if(wasMoving) {this.moving=false;this.goal=null;this.restPose();this.onStop();}
+    } else if(wasMoving) {this.moving=false;this.goal=null;this.applyPose();this.onStop();}
     return moved||wasMoving;
   }
 }

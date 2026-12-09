@@ -22,20 +22,28 @@
 <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4m-4 4 4-4 4 4M4 16v5h16v-5"/></symbol>
 <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
 <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
+<symbol id="i-book" viewBox="0 0 24 24"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5ZM5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3M9 7h6"/></symbol>
+<symbol id="i-pose" viewBox="0 0 24 24"><circle cx="12" cy="4.5" r="2"/><path d="m5 6 7 3.5L19 6M12 9.5V15l-3 6M12 15l3 6"/></symbol>
+<symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
 </defs></svg>
 <main id="lounge" aria-label="Lounge Chill6">
-<div id="scene" tabindex="0" role="group" aria-label="Pulau 3D. Klik atau tap tanah, WASD, atau tombol panah untuk berjalan. Geser untuk memutar kamera. Klik karakter untuk membuka Journal."><div id="scene-status" role="status"><span class="spinner"></span>Menyiapkan pulau…</div></div>
+<div id="scene" tabindex="0" role="group" aria-label="Pulau 3D. Klik atau tap tanah, WASD, atau tombol panah untuk berjalan. Geser untuk memutar kamera. Klik karakter untuk membuka aksi Journal dan Pose."><div id="scene-status" role="status"><span class="spinner"></span>Menyiapkan pulau…</div></div>
 <header class="game-top">
 <a href="/" class="wordmark" aria-label="Beranda Chill6">chill6<span>.</span></a>
 <nav aria-label="Menu utama"><a href="/topup">Top-up</a><a href="/cerita">Cerita</a><a href="/games">Games</a><a href="/ulasan">Ulasan</a><a href="#lounge" aria-current="page">Lounge<span class="dot"></span></a></nav>
 </header>
 <div class="world-info"><svg><use href="#i-leaf"/></svg><span id="world-name">Taman senja</span><span class="info-divider"></span><span class="private-label">Personal island</span></div>
 <button id="open-settings" class="gear-button" aria-label="Buka pengaturan pulau" aria-haspopup="dialog"><svg><use href="#i-gear"/></svg><span>Pengaturan</span></button>
-<a id="character-link" href="/jurnal" aria-label="Buka Journal lewat karakter" draggable="false"><span>Journal</span></a>
-<div id="character-name" aria-hidden="true"><span class="dot"></span>Kamu<small>Klik untuk Journal</small></div>
+<button id="character-target" aria-label="Buka aksi karakter" aria-haspopup="menu" aria-controls="action-list" aria-expanded="false"><span>Aksi</span></button>
+<div id="action-menu" hidden><p id="action-title">Kamu</p><div id="action-list" role="menu" aria-labelledby="action-title">
+<a role="menuitem" data-action="journal" href="/jurnal"><svg><use href="#i-book"/></svg>Journal</a>
+<button id="pose-toggle" role="menuitem" data-action="pose" aria-haspopup="menu" aria-expanded="false" aria-controls="pose-options"><svg><use href="#i-pose"/></svg>Pose<svg class="chevron"><use href="#i-chevron"/></svg></button>
+<div id="pose-options" role="group" aria-label="Pilih pose" hidden><button role="menuitemradio" data-pose="stand" aria-checked="true">Berdiri<svg><use href="#i-check"/></svg></button><button role="menuitemradio" data-pose="wave" aria-checked="false">Salam<svg><use href="#i-check"/></svg></button><button role="menuitemradio" data-pose="open" aria-checked="false">Rentangkan tangan<svg><use href="#i-check"/></svg></button></div>
+</div></div>
+<div id="character-name" aria-hidden="true"><span class="dot"></span>Kamu<small>Klik untuk aksi</small></div>
 <div id="walk-target" aria-hidden="true" hidden></div>
 <div class="game-bottom">
-<div class="help-text"><span class="hint-point"></span>Klik / tap tanah untuk jalan · karakter untuk Journal</div>
+<div class="help-text"><span class="hint-point"></span>Klik / tap tanah untuk jalan · karakter untuk Journal & Pose</div>
 <div class="camera-tools" role="group" aria-label="Kontrol kamera"><button id="turn" aria-label="Putar pulau"><svg><use href="#i-turn"/></svg></button><span class="tool-divider"></span><button id="zoom-out" aria-label="Perkecil pulau"><svg><use href="#i-minus"/></svg></button><span class="zoom-value" id="zoom-value">100%</span><button id="zoom-in" aria-label="Perbesar pulau"><svg><use href="#i-plus"/></svg></button><span class="tool-divider"></span><button id="home-view" aria-label="Kembalikan sudut kamera"><svg><use href="#i-home"/></svg></button><button id="fullscreen" aria-label="Layar penuh"><svg><use href="#i-expand"/></svg></button></div>
 <p class="gesture">WASD / panah untuk jalan · geser untuk memutar · scroll untuk zoom</p>
 </div>
@@ -60,7 +68,7 @@
 <p class="control-label">Gender karakter</p><div class="choice-row genders" role="group" aria-label="Gender karakter"><button data-gender="male" aria-pressed="true">Laki-laki<svg><use href="#i-check"/></svg></button><button data-gender="female" aria-pressed="false">Perempuan<svg><use href="#i-check"/></svg></button></div>
 <p class="control-label">Warna outfit</p><div class="swatches" role="group" aria-label="Warna outfit"><button data-outfit="#e7b658" style="--swatch:#e7b658" aria-label="Outfit madu" aria-pressed="true"></button><button data-outfit="#779a87" style="--swatch:#779a87" aria-label="Outfit sage" aria-pressed="false"></button><button data-outfit="#ce858d" style="--swatch:#ce858d" aria-label="Outfit rose" aria-pressed="false"></button><button data-outfit="#7f9ec7" style="--swatch:#7f9ec7" aria-label="Outfit biru" aria-pressed="false"></button></div>
 <p class="control-label">Warna kulit</p><div class="swatches" role="group" aria-label="Warna kulit"><button data-skin="#e6b78b" style="--swatch:#e6b78b" aria-label="Kulit terang" aria-pressed="true"></button><button data-skin="#bf875f" style="--swatch:#bf875f" aria-label="Kulit medium" aria-pressed="false"></button><button data-skin="#885b43" style="--swatch:#885b43" aria-label="Kulit gelap" aria-pressed="false"></button></div>
-<div class="switch-row"><label for="hat">Pakai topi</label><input id="hat" type="checkbox" role="switch" checked></div><p class="settings-note">Gender, outfit, dan warna kulit disimpan bersama konfigurasi pulau. Klik karakter di pulau untuk membuka Jurnal Chill6 yang sudah ada.</p>
+<div class="switch-row"><label for="hat">Pakai topi</label><input id="hat" type="checkbox" role="switch" checked></div><p class="settings-note">Gender, outfit, dan warna kulit disimpan bersama konfigurasi pulau. Klik karakter di pulau untuk membuka Jurnal Chill6 atau memilih pose.</p>
 </section>
 <section id="panel-json" role="tabpanel" aria-labelledby="tab-json" hidden>
 <p class="json-title">Satu file, seluruh pulau.</p><p class="settings-note">Scene 3D, geometri, material, posisi objek, pencahayaan, karakter, dekorasi, dan kamera tersimpan dalam JSON. Posisi terakhir karakter dan pengaturan geraknya ikut tersimpan. Tidak memuat tulisan Journal atau data login.</p>

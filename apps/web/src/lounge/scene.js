@@ -10,8 +10,18 @@ const host = $('#scene');
 const storageKey = 'chill6-lounge-config-v2';
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const settingsDialog = $('#settings');
-const characterLink = $('#character-link');
+const characterTarget = $('#character-target');
 const characterName = $('#character-name');
+const actionMenu = $('#action-menu');
+const poseToggle = $('#pose-toggle'), poseOptions = $('#pose-options');
+// Interactables, found by scene-object name. Living: people and pets; passive: furniture and plants.
+// Hover and click only react to entries with actions; the rest keep normal walking clicks.
+const interactables = new Map([
+  ['avatar',{category:'living',label:'Kamu',actions:['journal','pose']}],
+  ['bench',{category:'passive',label:'Bangku',actions:[]}],
+  ['swing',{category:'passive',label:'Ayunan',actions:[]}],
+  ['tree',{category:'passive',label:'Pohon',actions:[]}],
+]);
 const loader = new THREE.ObjectLoader();
 const requiredObjects = ['island','terrain-grass','avatar','hat','body-male','body-female','hair-male','hair-female','cabin','water','flowers','lights','fireflies','hemisphere','sun','rim','porch-light'];
 const requiredMaterials = ['grass','grass-light','grass-dark','leaf','leaf-light','leaf-dark','outfit','skin','glow'];
@@ -115,6 +125,7 @@ function snapshot() {
   walker?.restPose();
   scene.updateMatrixWorld(true);
   config.scene = scene.toJSON();
+  walker?.applyPose();
   needsRender = true;
   return JSON.stringify(config);
 }
@@ -224,10 +235,18 @@ function placeCharacterLabel() {
   const w=host.clientWidth,h=host.clientHeight;
   const x=(projectedTop.x*.5+.5)*w, top=(-projectedTop.y*.5+.5)*h, bottom=(-projectedFoot.y*.5+.5)*h;
   const height=Math.max(44,bottom-top),width=Math.max(40,height*.56);
-  characterLink.style.left=`${x-width/2}px`; characterLink.style.top=`${top}px`; characterLink.style.width=`${width}px`; characterLink.style.height=`${height}px`;
+  characterTarget.style.left=`${x-width/2}px`; characterTarget.style.top=`${top}px`; characterTarget.style.width=`${width}px`; characterTarget.style.height=`${height}px`;
   characterName.style.left=`${x}px`; characterName.style.top=`${top-12}px`;
   const offscreen = x < 0 || x > w || bottom < 0 || top > h;
-  characterLink.hidden=offscreen; characterName.hidden=offscreen;
+  characterTarget.hidden=offscreen; characterName.hidden=offscreen;
+  if(!actionMenu.hidden) {
+    // Beside the character so the chosen pose stays visible; below or above it on narrow screens.
+    const mw=actionMenu.offsetWidth,mh=actionMenu.offsetHeight;
+    let left=[x+width/2+12,x-width/2-12-mw].find(l=>l>=8&&l+mw<=w-8),menuTop=top;
+    if(left===undefined) {left=x-mw/2;menuTop=top+height+12+mh<=h-8?top+height+12:top-40-mh;}
+    actionMenu.style.left=`${THREE.MathUtils.clamp(left,8,Math.max(8,w-mw-8))}px`;
+    actionMenu.style.top=`${THREE.MathUtils.clamp(menuTop,8,Math.max(8,h-mh-8))}px`;
+  }
   const marker = $('#walk-target');
   marker.hidden = !walker.goal;
   if(walker.goal) {
@@ -242,16 +261,53 @@ function sceneHit(event) {
   raycaster.setFromCamera(pointer,camera);
   return raycaster.intersectObjects(pickables,false)[0];
 }
-function isAvatarHit(event) {
-  const hit = sceneHit(event);
-  for(let node=hit?.object;node;node=node.parent) if(node===objects.avatar) return true;
-  return false;
+function interactableAt(event) {
+  for(let node=sceneHit(event)?.object;node;node=node.parent) {
+    const entry=interactables.get(node.name);
+    if(entry?.actions.length) return {name:node.name,...entry};
+  }
+  return null;
 }
+let menuOpener=null;
+const menuItems=()=>all('#action-menu [role^="menuitem"]').filter(item=>!item.closest('[hidden]'));
+function showPoses(open) {
+  poseOptions.hidden=!open;poseToggle.setAttribute('aria-expanded',String(open));
+  for(const button of all('[data-pose]'))button.setAttribute('aria-checked',String(button.dataset.pose===walker.pose));
+  placeCharacterLabel();
+}
+function openMenu(target) {
+  stopWalking();
+  menuOpener=document.activeElement;
+  $('#action-title').textContent=target.label;
+  for(const item of all('#action-menu [data-action]'))item.hidden=!target.actions.includes(item.dataset.action);
+  actionMenu.hidden=false;characterTarget.setAttribute('aria-expanded','true');
+  showPoses(false);
+  menuItems()[0]?.focus({preventScroll:true});
+}
+function closeMenu(restoreFocus=true) {
+  if(actionMenu.hidden) return;
+  actionMenu.hidden=true;characterTarget.setAttribute('aria-expanded','false');
+  if(restoreFocus) menuOpener?.focus({preventScroll:true});
+}
+characterTarget.addEventListener('click',()=>{if(actionMenu.hidden)openMenu({name:'avatar',...interactables.get('avatar')});else closeMenu();});
+poseToggle.addEventListener('click',()=>{
+  showPoses(poseOptions.hidden);
+  if(!poseOptions.hidden) $('#pose-options [aria-checked="true"]').focus();
+});
+for(const button of all('[data-pose]')) button.addEventListener('click',()=>{walker.setPose(button.dataset.pose);showPoses(true);needsRender=true;});
+actionMenu.addEventListener('keydown',event=>{
+  const items=menuItems(),i=items.indexOf(document.activeElement);
+  if(event.key==='Tab') {setTimeout(()=>closeMenu(false));return;}
+  const next={ArrowDown:items[(i+1)%items.length],ArrowUp:items.at(i-1),Home:items[0],End:items.at(-1)}[event.key];
+  if(!next) return;
+  event.preventDefault();next.focus();
+});
+document.addEventListener('pointerdown',event=>{if(!actionMenu.hidden&&!actionMenu.contains(event.target))closeMenu(false);});
 let gesture=null;
 host.addEventListener('pointerdown',event=>{
   if(event.button!==0 || !scene) return;
   host.focus({preventScroll:true});
-  gesture={id:event.pointerId,x:event.clientX,y:event.clientY,azimuth:config.camera.azimuth,elevation:config.camera.elevation,moved:false};
+  gesture={id:event.pointerId,x:event.clientX,y:event.clientY,azimuth:config.camera.azimuth,elevation:config.camera.elevation,moved:false,dismissing:!actionMenu.hidden};
   host.setPointerCapture(event.pointerId);
 });
 host.addEventListener('pointermove',event=>{
@@ -261,20 +317,25 @@ host.addEventListener('pointermove',event=>{
     if(Math.hypot(dx,dy)>6) gesture.moved=true;
     if(gesture.moved){config.camera.azimuth=gesture.azimuth-dx*.006;config.camera.elevation=THREE.MathUtils.clamp(gesture.elevation+dy*.003,.28,.95);size();}
   } else {
-    const hit=isAvatarHit(event);host.style.cursor=hit?'pointer':'grab';characterName.dataset.hover=String(hit);
+    const target=interactableAt(event);host.style.cursor=target?'pointer':'grab';characterName.dataset.hover=String(target?.name==='avatar');
   }
 });
 host.addEventListener('pointerleave',()=>{characterName.dataset.hover='false';});
 host.addEventListener('pointerup',event=>{
   if(!gesture || gesture.id!==event.pointerId) return;
-  const moved=gesture.moved;gesture=null;
+  const {moved,dismissing}=gesture;gesture=null;
   if(moved) save();
-  else if(isAvatarHit(event)) characterLink.click();
-  else {const hit=sceneHit(event);if(hit&&walker.goTo(hit.point)){clearTimeout(noticeTimer);$('#notice').hidden=true;}needsRender=true;}
+  else if(dismissing) return; // the first click outside only closes the action menu
+  else {
+    const target=interactableAt(event);
+    if(target) openMenu(target);
+    else {const hit=sceneHit(event);if(hit&&walker.goTo(hit.point)){clearTimeout(noticeTimer);$('#notice').hidden=true;}needsRender=true;}
+  }
 });
 for(const name of ['pointercancel','lostpointercapture']) host.addEventListener(name,()=>{if(gesture?.moved)save();gesture=null;});
 document.addEventListener('keydown',event=>{
-  if(!walker || settingsDialog.open || event.ctrlKey || event.metaKey || event.altKey || event.target.closest('input,textarea,select,[contenteditable="true"]')) return;
+  if(event.key==='Escape'&&!actionMenu.hidden) {event.preventDefault();closeMenu();return;}
+  if(!walker || settingsDialog.open || event.ctrlKey || event.metaKey || event.altKey || event.target.closest('input,textarea,select,[contenteditable="true"],#action-menu')) return;
   if(walker.hold(event.code,true))event.preventDefault();
 });
 document.addEventListener('keyup',event=>{if(walker?.hold(event.code,false))event.preventDefault();});
@@ -282,7 +343,6 @@ function stopWalking(){walker?.stop();needsRender=true;}
 window.addEventListener('blur',stopWalking);
 window.addEventListener('pagehide',stopWalking);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stopWalking();});
-characterLink.addEventListener('click',stopWalking);
 function zoomBy(delta,commit=true) {config.camera.zoom=THREE.MathUtils.clamp(config.camera.zoom+delta,.7,1.6);size();if(commit)save();}
 host.addEventListener('wheel',event=>{if(!config)return;event.preventDefault();zoomBy(event.deltaY>0?-.05:.05,false);clearTimeout(wheelTimer);wheelTimer=setTimeout(save,200);},{passive:false});
 $('#turn').onclick=()=>{config.camera.azimuth+=Math.PI/4;size();save();};
