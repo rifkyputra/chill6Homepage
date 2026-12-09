@@ -1,0 +1,1473 @@
+{
+  "id": "nm",
+  "engine": "driver",
+  "version": 1,
+  "audio": { "theme": "jalan" },
+  "meta": {
+    "title": "Narik Malam",
+    "lang": "id",
+    "themeColor": "#0c1116",
+    "description": "Satu malam sebagai driver taksi online di Jakarta. Setoran harus aman, tapi penumpangmu punya urusan sendiri.",
+    "ogDescription": "22:00 sampai subuh. Setoran Rp 250.000. Penumpang yang tidak bisa kamu lupakan.",
+    "card": {
+      "format": "Aplikasi driver · 5 akhir",
+      "cta": "Mulai narik",
+      "accent": "#22c27a",
+      "logline": "22:00 sampai subuh. Setoran mobil sewaan Rp 250.000 harus terkumpul, tapi penumpangmu malam ini punya urusan yang tidak bisa kamu lewati begitu saja.",
+      "art": {
+        "fare": "Rp 24.000",
+        "route": "RS Harapan Kita, IGD → Kos Melati",
+        "note": "tolong cepet ya pak"
+      }
+    }
+  },
+  "ui": {
+    "appName": "Jalanin",
+    "startTime": "22:00",
+    "offerSeconds": 15,
+    "start": {
+      "kicker": "Cerita interaktif · ±20 menit",
+      "titleLines": [
+        "Narik",
+        "Malam"
+      ],
+      "lede": "22:00 sampai subuh. Kamu driver taksi online, malam ketiga. Setoran mobil sewaan {target} harus terkumpul sebelum jam 7 pagi.",
+      "how": [
+        [
+          "Terima atau lewati order.",
+          "Order yang kamu lewati, ceritanya ikut hilang."
+        ],
+        [
+          "Pilih apa yang kamu katakan dan lakukan.",
+          "Penumpangmu punya urusan sendiri."
+        ],
+        [
+          "Subuh menentukan:",
+          "setoran aman, orang-orang di jalan, atau keduanya."
+        ]
+      ],
+      "tip": "🎧 Lebih terasa dengan suara menyala",
+      "button": "Mulai narik"
+    },
+    "labels": {
+      "earnings": "Pendapatan",
+      "target": "Setoran",
+      "passengers": "Penumpang",
+      "rating": "Rating"
+    },
+    "end": {
+      "kicker": "Subuh · akhir",
+      "found": "Akhir ditemukan: {n}/{total}",
+      "locked": "belum ditemukan",
+      "passengersTitle": "Penumpang malam ini",
+      "showPassengers": true,
+      "buttons": {
+        "review": "Lihat lagi malam ini",
+        "again": "Malam lagi",
+        "home": "← Semua cerita"
+      },
+      "stats": [
+        {
+          "key": "earnings"
+        },
+        {
+          "key": "gap"
+        },
+        {
+          "key": "passengers"
+        },
+        {
+          "key": "rating"
+        }
+      ]
+    }
+  },
+  "driver": {
+    "name": "Ardi",
+    "car": "Avanza sewaan · B 2291 KZT"
+  },
+  "target": 250000,
+  "group": {
+    "name": "Driver Palmerah Solid",
+    "members": 48
+  },
+  "start": "intro",
+  "nodes": {
+    "intro": {
+      "time": "22:00",
+      "mood": "night",
+      "status": "Offline",
+      "msgs": [
+        {
+          "f": "narr",
+          "t": "Selasa malam. Hujan baru reda, aspal Palmerah masih memantulkan lampu warung."
+        },
+        {
+          "f": "narr",
+          "t": "Ini malam ketigamu narik. Mobilnya sewaan, setorannya harian."
+        },
+        {
+          "f": "sms",
+          "who": "Pak Yusuf (rental)",
+          "t": "Ardi, setoran besok jam 7 pagi. 250 ya. Kemarin sudah kurang 40, saya catat."
+        },
+        {
+          "f": "narr",
+          "t": "Saldo malam ini nol. Bensin sudah diisi pakai uang terakhir."
+        },
+        {
+          "f": "group",
+          "who": "Bang Ucok",
+          "t": "Malam semua. Hati-hati, bawah flyover Slipi licin abis hujan 🙏"
+        },
+        {
+          "f": "group",
+          "who": "Mbak Yanti",
+          "t": "Siap bang. Yang narik malam jangan lupa ngopi"
+        }
+      ],
+      "choices": [
+        {
+          "label": "Online ▶",
+          "to": "o1"
+        }
+      ]
+    },
+    "o1": {
+      "time": "22:06",
+      "status": "Menunggu order",
+      "msgs": [
+        {
+          "f": "narr",
+          "t": "Belum lima menit, ponselmu berbunyi."
+        }
+      ],
+      "offer": {
+        "name": "Pak Darto",
+        "rating": 4.7,
+        "fare": 18000,
+        "km": 3.2,
+        "from": "Pasar Palmerah",
+        "to": "Jl. Kemanggisan Raya",
+        "note": "bawa 2 karung bawang, maaf ya mas",
+        "accept": "t1",
+        "skip": "o1x"
+      }
+    },
+    "o1x": {
+      "msgs": [
+        {
+          "f": "narr",
+          "t": "Kamu melewatkannya. Dua puluh menit berikutnya ponselmu diam saja."
+        }
+      ],
+      "next": "g1"
+    },
+    "t1": {
+      "time": "22:09",
+      "status": "Mengantar · Pak Darto",
+      "route": {
+        "from": "Pasar Palmerah",
+        "to": "Jl. Kemanggisan Raya"
+      },
+      "msgs": [
+        {
+          "f": "narr",
+          "t": "Pak Darto menunggu di samping dua karung bawang merah, kaus partai yang warnanya sudah pudar."
+        },
+        {
+          "f": "say",
+          "who": "Pak Darto",
+          "t": "Bantu angkat, Mas? Pinggang saya udah nggak muda."
+        },
+        {
+          "f": "narr",
+          "t": "Bagasi jadi bau bawang. Kamu memutuskan tidak memikirkannya."
+        },
+        {
+          "f": "say",
+          "who": "Pak Darto",
+          "t": "Mas baru ya? Mobilnya masih wangi rental."
+        }
+      ],
+      "choices": [
+        {
+          "label": "“Baru tiga malam, Pak. Bulan lalu kena PHK.”",
+          "to": "t1a",
+          "set": "darto"
+        },
+        {
+          "label": "“Iya, Pak.” (fokus nyetir)",
+          "to": "t1b"
+        }
+      ]
+    },
+    "t1a": {
+      "msgs": [
+        {
+          "f": "say",
+          "who": "Pak Darto",
+          "t": "Anak saya juga dulu narik. Sekarang udah di Batam."
+        },
+        {
+          "f": "say",
+          "who": "Pak Darto",
+          "t": "Pesen saya satu aja, Mas. Di jalan, yang nolong kita ya sesama driver. Kalau ada temen jatuh, jangan cuma lewat."
+        }
+      ],
+      "next": "t1end"
+    },
+    "t1b": {
+      "msgs": [
+        {
+          "f": "narr",
+          "t": "Sisa perjalanan diisi radio dangdut dan bau bawang."
+        }
+      ],
+      "next": "t1end"
+    },
+    "t1end": {
+      "msgs": [
+        {
+          "f": "pay",
+          "fare": 18000,
+          "rating": 5,
+          "note": "semoga lancar rejekinya mas",
+          "if": "darto"
+        },
+        {
+          "f": "pay",
+          "fare": 18000,
+          "rating": 5,
+          "ifnot": "darto"
+        }
+      ],
+      "next": "g1"
+    },
+    "g1": {
+      "time": "22:31",
+      "status": "Menunggu order",
+      "msgs": [
+        {
+          "f": "group",
+          "who": "Bang Ucok",
+          "t": "INFO: ada driver jatuh di bawah flyover Slipi arah Tomang. Diserempet mobil, mobilnya kabur 😡"
+        },
+        {
+          "f": "group",
+          "who": "Mbak Yanti",
+          "t": "Ya Allah. Siapa bang?"
+        },
+        {
+          "f": "group",
+          "who": "Bang Ucok",
+          "t": "Belum tau. Helm ijo, Vario item. Udah dibawa ambulans ke Harapan Kita"
+        }
+      ],
+      "next": "o2"
+    },
+    "o2": {
+      "time": "22:40",
+      "msgs": [],
+      "offer": {
+        "name": "Nadia",
+        "rating": 4.9,
+        "fare": 36000,
+        "km": 7.8,
+        "from": "Gedung kantor, Slipi",
+        "to": "Apartemen, Kuningan",
+        "note": "2 org ya mas, abis lembur 🥲",
+        "accept": "t2",
+        "skip": "o2x"
+      }
+    },
+    "o2x": {
+      "msgs": [
+        {
+          "f": "narr",
+          "t": "Order lewat. Berikutnya baru datang setengah jam kemudian."
+        }
+      ],
+      "next": "o3"
+    },
+    "t2": {
+      "time": "22:44",
+      "status": "Mengantar · Nadia (2 org)",
+      "route": {
+        "from": "Gedung kantor, Slipi",
+        "to": "Apartemen, Kuningan"
+      },
+      "msgs": [
+        {
+          "f": "narr",
+          "t": "Dua perempuan dengan lanyard kantor masih tergantung di leher. Yang satu langsung melepas sepatu."
+        },
+        {
+          "f": "say",
+          "who": "Nadia",
+          "t": "Mas, maaf ya kita berisik. Abis dimarahin bos sampai jam segini."
+        },
+        {
+          "f": "say",
+          "who": "Tari",
+          "t": "Bos kamu. Bos aku mah baik."
+        },
+        {
+          "f": "say",
+          "who": "Nadia",
+          "t": "Bos kamu yang nyuruh revisi slide jam sembilan malam??"
+        },
+        {
+          "f": "narr",
+          "t": "Mereka tertawa sampai lampu merah, tawa orang yang terlalu capek untuk marah."
+        },
+        {
+          "f": "say",
+          "who": "Tari",
+          "t": "Eh, tadi pas keluar kantor ada ambulans di bawah flyover. Terus ada mobil putih ngebut kabur, kaca belakangnya ada stiker kucing gede.",
+          "set": "kucing"
+        },
+        {
+          "f": "say",
+          "who": "Nadia",
+          "t": "Kamu tuh ya, yang nggak penting diinget semua."
+        },
+        {
+          "f": "say",
+          "who": "Nadia",
+          "t": "Mas, lewat tol aja ya biar cepet. Tolnya kita yang bayar."
+        }
+      ],
+      "choices": [
+        {
+          "label": "Lewat tol",
+          "to": "t2end",
+          "set": "tol"
+        },
+        {
+          "label": "“Mbak, mobil putihnya tadi kayak gimana?”",
+          "to": "t2a"
+        }
+      ]
+    },
+    "t2a": {
+      "msgs": [
+        {
+          "f": "say",
+          "who": "Tari",
+          "t": "Nggak sempet liat plat, Mas. Cuma inget stikernya: kucing oren pakai kacamata hitam. Norak."
+        },
+        {
+          "f": "say",
+          "who": "Tari",
+          "t": "Kenapa, Mas? Kenal yang jatuh?"
+        },
+        {
+          "f": "me",
+          "t": "Belum tahu, Mbak. Tapi bisa jadi teman."
+        },
+        {
+          "f": "narr",
+          "t": "Kamu lupa soal tol. Gatsu masih padat; Nadia tertidur di bahu Tari."
+        }
+      ],
+      "next": "t2end"
+    },
+    "t2end": {
+      "msgs": [
+        {
+          "f": "narr",
+          "t": "Tol lengang. Dua belas menit kemudian kalian sampai.",
+          "if": "tol"
+        },
+        {
+          "f": "pay",
+          "fare": 36000,
+          "tip": 5000,
+          "rating": 5,
+          "note": "cepet bgt makasih mas 🙏",
+          "if": "tol"
+        },
+        {
+          "f": "pay",
+          "fare": 36000,
+          "rating": 4,
+          "note": "lama bgt mas wkwk tapi gpp",
+          "ifnot": "tol"
+        }
+      ],
+      "next": "o3"
+    },
+    "o3": {
+      "time": "23:12",
+      "status": "Menunggu order",
+      "msgs": [],
+      "offer": {
+        "name": "Sekar",
+        "rating": 4.9,
+        "fare": 24000,
+        "km": 6.1,
+        "from": "RS Harapan Kita, pintu IGD",
+        "to": "Kos Melati, Palmerah",
+        "note": "tolong cepet ya pak",
+        "accept": "t3",
+        "skip": "o3x"
+      }
+    },
+    "o3x": {
+      "time": "23:16",
+      "msgs": [
+        {
+          "f": "narr",
+          "t": "Order dialihkan. Empat menit kemudian kamu dapat order ke Kemang; penumpangnya tidur sepanjang jalan."
+        },
+        {
+          "f": "pay",
+          "fare": 28000,
+          "rating": 5
+        },
+        {
+          "f": "narr",
+          "t": "Kamu tidak akan pernah tahu siapa yang menunggu di depan IGD malam itu."
+        }
+      ],
+      "next": "g2"
+    },
+    "t3": {
+      "time": "23:14",
+      "status": "Menuju jemput · Sekar",
+      "route": {
+        "from": "RS Harapan Kita, pintu IGD",
+        "to": "Kos Melati, Palmerah"
+      },
+      "msgs": [
+        {
+          "f": "chat",
+          "who": "Sekar",
+          "t": "Pak saya yg di depan IGD, jaket biru"
+        },
+        {
+          "f": "chat",
+          "who": "Sekar",
+          "t": "Pegang tas plastik isi baju"
+        },
+        {
+          "f": "narr",
+          "t": "Dia masuk tanpa bicara. Di spion kamu melihat gelang pasien melingkar di pergelangannya, tapi nama di gelang itu bukan Sekar."
+        },
+        {
+          "f": "narr",
+          "t": "“BAYU A. · 27 th · IGD”."
+        },
+        {
+          "f": "narr",
+          "t": "Ponselnya bergetar terus. Layarnya retak, baterai tinggal 2%. Dia tidak mengangkat."
+        }
+      ],
+      "choices": [
+        {
+          "label": "Nyalakan radio pelan-pelan",
+          "to": "t3radio"
+        },
+        {
+          "label": "“Mbak, gapapa?”",
+          "to": "t3talk",
+          "set": "sekarTalk"
+        },
+        {
+          "label": "Diam, fokus nyetir",
+          "to": "t3diam"
+        }
+      ]
+    },
+    "t3radio": {
+      "status": "Mengantar · Sekar",
+      "msgs": [
+        {
+          "f": "narr",
+          "t": "Kebetulan lagu lama. Di lampu merah Slipi dia ikut bersenandung, lalu berhenti di tengah, seperti ingat sesuatu."
+        }
+      ],
+      "next": "t3end"
+    },
+    "t3diam": {
+      "status": "Mengantar · Sekar",
+      "msgs": [
+        {
+          "f": "narr",
+          "t": "Dua puluh menit hening. Hanya wiper dan getar ponselnya."
+        }
+      ],
+      "next": "t3end"
+    },
+    "t3talk": {
+      "status": "Mengantar · Sekar",
+      "msgs": [
+        {
+          "f": "say",
+          "who": "Sekar",
+          "t": "Gapapa, Pak."
+        },
+        {
+          "f": "narr",
+          "t": "Tiga lampu merah kemudian:"
+        },
+        {
+          "f": "say",
+          "who": "Sekar",
+          "t": "Itu gelang kakak saya. Bayu. Dia driver juga, kayak Bapak."
+        },
+        {
+          "f": "say",
+          "who": "Sekar",
+          "t": "Tadi diserempet di Slipi. Dokter nyuruh saya pulang ambil KTP sama KK, buat tanda tangan operasi."
+        },
+        {
+          "f": "say",
+          "who": "Sekar",
+          "t": "HP saya mau mati. Chargernya di kos."
+        }
+      ],
+      "next": "t3end"
+    },
+    "t3end": {
+      "time": "23:33",
+      "msgs": [
+        {
+          "f": "narr",
+          "t": "Kos Melati: gang sempit di belakang pecel lele, pagar hijau, nomor 4."
+        },
+        {
+          "f": "pay",
+          "fare": 24000,
+          "rating": 5,
+          "note": "makasih pak",
+          "if": "sekarTalk"
+        },
+        {
+          "f": "pay",
+          "fare": 24000,
+          "rating": 5,
+          "ifnot": "sekarTalk"
+        },
+        {
+          "f": "narr",
+          "t": "Waktu kamu merapikan jok belakang, ada sesuatu di sela kursi: gelang pasien itu. Pasti terlepas waktu dia turun."
+        },
+        {
+          "f": "narr",
+          "t": "Kamu menaruhnya di dasbor. Nanti saja dipikir.",
+          "set": "gelang"
+        }
+      ],
+      "next": "g2"
+    },
+    "g2": {
+      "time": "23:41",
+      "status": "Menunggu order",
+      "msgs": [
+        {
+          "f": "group",
+          "who": "Bang Ucok",
+          "t": "Update: yang jatuh namanya Bayu, anak pangkalan Palmerah. Kaki patah, katanya harus operasi malam ini."
+        },
+        {
+          "f": "group",
+          "who": "Mbak Yanti",
+          "t": "Bayu yang suka bawa termos kopi itu?? 😭"
+        },
+        {
+          "f": "group",
+          "who": "Bang Ucok",
+          "t": "Iya. Yang nyerempet kabur. CCTV flyover mati. Siapa yang liat mobilnya kabarin ya"
+        },
+        {
+          "f": "narr",
+          "t": "Kamu melirik dasbor. BAYU A. · 27 th.",
+          "if": "gelang"
+        }
+      ],
+      "choices": [
+        {
+          "label": "Kirim ke grup: “Mobil putih, stiker kucing oren di kaca belakang”",
+          "to": "g2b",
+          "if": "kucing",
+          "set": "reported"
+        },
+        {
+          "label": "Balas: “Semoga Bayu kuat 🙏”",
+          "to": "o4"
+        }
+      ]
+    },
+    "g2b": {
+      "msgs": [
+        {
+          "f": "group",
+          "who": "Kamu",
+          "t": "Penumpang saya tadi liat: mobil putih, stiker kucing oren pakai kacamata di kaca belakang. Kabur arah Tomang."
+        },
+        {
+          "f": "group",
+          "who": "Bang Ucok",
+          "t": "MANTAP. Semua mata cari mobil putih stiker kucing 👀"
+        }
+      ],
+      "next": "o4"
+    },
+    "o4": {
+      "time": "23:52",
+      "msgs": [],
+      "offer": {
+        "name": "dr. Laras",
+        "rating": 4.8,
+        "fare": 31000,
+        "km": 5.4,
+        "from": "RS Harapan Kita, lobi utama",
+        "to": "Jl. Tomang Raya",
+        "note": "lobi utama ya mas",
+        "accept": "t4",
+        "skip": "o4x"
+      }
+    },
+    "o4x": {
+      "msgs": [
+        {
+          "f": "narr",
+          "t": "Kamu melewatinya. Order dari rumah sakit jam segini biasanya bikin hati berat."
+        }
+      ],
+      "next": "o5"
+    },
+    "t4": {
+      "time": "23:55",
+      "status": "Mengantar · dr. Laras",
+      "route": {
+        "from": "RS Harapan Kita, lobi utama",
+        "to": "Jl. Tomang Raya"
+      },
+      "msgs": [
+        {
+          "f": "chat",
+          "who": "dr. Laras",
+          "t": "Mas, ini mobil yang tadi bawa adiknya Bayu ya? Saya lihat platnya dari pintu IGD.",
+          "if": "gelang"
+        },
+        {
+          "f": "narr",
+          "t": "Perempuan berjas putih yang lengannya digulung. Dia langsung memejamkan mata.",
+          "ifnot": "gelang"
+        },
+        {
+          "f": "narr",
+          "t": "Di jalan, dia menelepon seseorang: “…adiknya belum bisa dihubungi. Kita tunggu sampai jam dua.”",
+          "ifnot": "gelang"
+        },
+        {
+          "f": "say",
+          "who": "dr. Laras",
+          "t": "Saya Laras, dokter jaga IGD. Kakaknya harus operasi sebelum jam dua. Lewat dari itu, risikonya naik.",
+          "if": "gelang"
+        },
+        {
+          "f": "say",
+          "who": "dr. Laras",
+          "t": "Adiknya satu-satunya keluarga. Tanda tangannya wajib. HP-nya mati, dari tadi kami telepon.",
+          "if": "gelang"
+        },
+        {
+          "f": "say",
+          "who": "dr. Laras",
+          "t": "Mas tahu dia turun di mana?",
+          "if": "gelang"
+        },
+        {
+          "f": "narr",
+          "t": "Di aplikasimu, alamat penumpang tersimpan. Di kepalamu juga: pagar hijau, nomor 4.",
+          "if": "gelang"
+        }
+      ],
+      "choices": [
+        {
+          "label": "Kasih tahu alamat kos Sekar",
+          "to": "t4share",
+          "if": "gelang",
+          "set": [
+            "shared",
+            "helped"
+          ]
+        },
+        {
+          "label": "“Biar saya yang jemput dia, Dok. Habis antar Dokter.”",
+          "to": "t4detour",
+          "if": "gelang",
+          "set": [
+            "detour",
+            "helped"
+          ]
+        },
+        {
+          "label": "“Maaf, Dok. Data penumpang nggak boleh saya kasih.”",
+          "to": "t4no",
+          "if": "gelang"
+        },
+        {
+          "label": "Antar sampai Tomang",
+          "to": "t4end",
+          "ifnot": "gelang"
+        }
+      ]
+    },
+    "t4share": {
+      "msgs": [
+        {
+          "f": "say",
+          "who": "dr. Laras",
+          "t": "Makasih, Mas. Saya minta satpam ke sana sekarang."
+        },
+        {
+          "f": "narr",
+          "t": "Dia mengetik cepat. Aplikasimu belum tahu apa-apa. Belum."
+        }
+      ],
+      "next": "t4end"
+    },
+    "t4detour": {
+      "msgs": [
+        {
+          "f": "say",
+          "who": "dr. Laras",
+          "t": "Serius? …Makasih, Mas."
+        },
+        {
+          "f": "say",
+          "who": "dr. Laras",
+          "t": "Bilang ke dia: bawa KTP, langsung ke IGD, cari saya."
+        }
+      ],
+      "next": "t4end"
+    },
+    "t4no": {
+      "msgs": [
+        {
+          "f": "say",
+          "who": "dr. Laras",
+          "t": "Saya ngerti, Mas. Aturan."
+        },
+        {
+          "f": "narr",
+          "t": "Dia diam sampai Tomang. Kamu juga."
+        }
+      ],
+      "next": "t4end"
+    },
+    "t4end": {
+      "time": "00:12",
+      "msgs": [
+        {
+          "f": "pay",
+          "fare": 31000,
+          "rating": 5,
+          "note": "terima kasih banyak 🙏",
+          "if": "helped"
+        },
+        {
+          "f": "pay",
+          "fare": 31000,
+          "rating": 5,
+          "ifnot": "helped"
+        }
+      ],
+      "next": [
+        {
+          "if": "detour",
+          "to": "detour"
+        },
+        {
+          "to": "o5"
+        }
+      ]
+    },
+    "detour": {
+      "time": "00:15",
+      "mood": "warm",
+      "status": "Offline · tanpa argo",
+      "route": {
+        "from": "Jl. Tomang Raya",
+        "to": "Kos Melati, Palmerah",
+        "pax": "Sekar"
+      },
+      "msgs": [
+        {
+          "f": "narr",
+          "t": "Kamu mematikan aplikasi. Tidak ada argo untuk perjalanan ini."
+        },
+        {
+          "f": "narr",
+          "t": "Pagar hijau, nomor 4. Kamu mengetuk sampai ibu kos keluar dengan daster dan wajah curiga."
+        },
+        {
+          "f": "say",
+          "who": "Sekar",
+          "t": "Bapak yang tadi? …HP saya mati, saya baru mau pesan lagi."
+        },
+        {
+          "f": "me",
+          "t": "Dokter Laras nyariin. Operasinya harus sebelum jam dua."
+        },
+        {
+          "f": "narr",
+          "t": "Dia sudah memegang map berisi KTP dan KK. Kamu ngebut secukupnya."
+        },
+        {
+          "f": "narr",
+          "t": "00:41. Dia berlari masuk IGD, lalu berbalik di pintu."
+        },
+        {
+          "f": "say",
+          "who": "Sekar",
+          "t": "Pak, ongkosnya… Terus nomor Bapak berapa? Nanti saya kabarin."
+        }
+      ],
+      "choices": [
+        {
+          "label": "“Udah, nggak usah.” (kasih nomormu)",
+          "to": "o5",
+          "set": "free"
+        },
+        {
+          "label": "Terima Rp 24.000 (kasih nomormu)",
+          "to": "o5",
+          "cash": 24000
+        }
+      ]
+    },
+    "o5": {
+      "time": "00:50",
+      "mood": "night",
+      "status": "Menunggu order",
+      "msgs": [],
+      "offer": {
+        "name": "Reno",
+        "rating": 4.2,
+        "fare": 52000,
+        "km": 13.5,
+        "from": "Bar di Kemang",
+        "to": "Palmerah",
+        "note": "mobil sy lg di bengkel. cepet ya",
+        "accept": "t5",
+        "skip": "o5x"
+      }
+    },
+    "o5x": {
+      "msgs": [
+        {
+          "f": "narr",
+          "t": "Order dari bar jam satu pagi. Kamu melewatinya."
+        }
+      ],
+      "next": "g3"
+    },
+    "t5": {
+      "time": "00:58",
+      "status": "Mengantar · Reno",
+      "route": {
+        "from": "Bar di Kemang",
+        "to": "Bengkel 24 jam, Palmerah"
+      },
+      "msgs": [
+        {
+          "f": "narr",
+          "t": "Laki-laki berkemeja kantor, kancing atasnya terbuka. Bau alkohol, tapi matanya terlalu awas untuk orang mabuk."
+        },
+        {
+          "f": "say",
+          "who": "Reno",
+          "t": "Mas, mampir bengkel dulu ya di Palmerah. Bentar doang."
+        },
+        {
+          "f": "narr",
+          "t": "Dia menelepon. Kamu mendengar separuhnya:"
+        },
+        {
+          "f": "say",
+          "who": "Reno",
+          "t": "Pokoknya bumpernya beres sebelum pagi. Saya bayar dua kali. …Nggak. Nggak ada yang liat."
+        },
+        {
+          "f": "narr",
+          "t": "Bengkel 24 jam, pukul 01:20. Di bawah lampu neon ada mobil putih, bumper depannya retak.",
+          "mood": "danger"
+        },
+        {
+          "f": "narr",
+          "t": "Di kaca belakangnya: stiker kucing oren berkacamata hitam.",
+          "if": "kucing"
+        },
+        {
+          "f": "narr",
+          "t": "Kacanya penuh stiker. Kamu tidak memperhatikan.",
+          "ifnot": "kucing"
+        }
+      ],
+      "choices": [
+        {
+          "label": "Foto platnya diam-diam, kirim ke grup",
+          "to": "t5photo",
+          "if": "kucing",
+          "set": "exposed"
+        },
+        {
+          "label": "“Mas, itu mobil yang di Slipi tadi, ya?”",
+          "to": "t5talk",
+          "if": "kucing",
+          "set": "confront"
+        },
+        {
+          "label": "Tunggu di mobil, jangan ikut campur",
+          "to": "t5wait"
+        }
+      ]
+    },
+    "t5photo": {
+      "msgs": [
+        {
+          "f": "narr",
+          "t": "Kamu memotret dari balik kaca, tanganmu sendiri gemetar."
+        },
+        {
+          "f": "group",
+          "who": "Kamu",
+          "t": "[foto] Mobil putih stiker kucing. Bengkel 24 jam belakang pasar Palmerah. Bumpernya retak."
+        },
+        {
+          "f": "group",
+          "who": "Bang Ucok",
+          "t": "INI DIA. Jangan ke mana-mana, gw otw"
+        },
+        {
+          "f": "narr",
+          "t": "Sepuluh menit kemudian enam motor hijau berhenti di depan bengkel. Reno pucat. Seseorang menelepon polisi."
+        },
+        {
+          "f": "narr",
+          "t": "Reno tidak naik lagi ke mobilmu. Ordernya dibatalkan, tanpa ongkos."
+        }
+      ],
+      "next": "g3"
+    },
+    "t5talk": {
+      "msgs": [
+        {
+          "f": "narr",
+          "t": "Lama sekali dia diam. Montir menunggu dengan kunci roda di tangan."
+        },
+        {
+          "f": "say",
+          "who": "Reno",
+          "t": "…Saya kira dia nggak apa-apa. Dia bangun. Saya lihat dia bangun."
+        },
+        {
+          "f": "say",
+          "who": "Reno",
+          "t": "Saya panik, Mas."
+        },
+        {
+          "f": "me",
+          "t": "Kakinya patah, Mas. Namanya Bayu. Lagi nunggu operasi."
+        },
+        {
+          "f": "say",
+          "who": "Reno",
+          "t": "…Ubah tujuannya, Mas. Ke Harapan Kita."
+        },
+        {
+          "f": "narr",
+          "t": "Kamu mengubah tujuan. Sepanjang jalan dia menyusun kalimat di ponsel, menghapusnya, menyusun lagi."
+        },
+        {
+          "f": "pay",
+          "fare": 64000,
+          "rating": 5,
+          "note": "makasih udah ngomong"
+        }
+      ],
+      "next": "g3"
+    },
+    "t5wait": {
+      "msgs": [
+        {
+          "f": "narr",
+          "t": "Reno kembali dua puluh menit kemudian, lebih tenang. Kamu mengantarnya sampai rumah."
+        },
+        {
+          "f": "say",
+          "who": "Reno",
+          "t": "Mas pernah ngelakuin sesuatu terus nyesel seumur hidup?"
+        },
+        {
+          "f": "narr",
+          "t": "Kamu tidak menjawab. Dia juga tidak menunggu jawaban."
+        },
+        {
+          "f": "pay",
+          "fare": 52000,
+          "rating": 4
+        }
+      ],
+      "next": "g3"
+    },
+    "g3": {
+      "time": "01:52",
+      "mood": "night",
+      "status": "Menunggu order",
+      "msgs": [
+        {
+          "f": "group",
+          "who": "Bang Ucok",
+          "t": "Alhamdulillah adeknya Bayu udah di RS. Bayu masuk ruang operasi jam 01.10 💪",
+          "if": "helped"
+        },
+        {
+          "f": "group",
+          "who": "Bang Ucok",
+          "t": "Katanya ada driver yang jemput adeknya ke kos. Siapa tuh, sini gw traktir kopi",
+          "if": "detour"
+        },
+        {
+          "f": "group",
+          "who": "Mbak Yanti",
+          "t": "Adeknya dijemput satpam RS ke kos. Sempet ketakutan katanya, kok satpamnya tau alamatnya 😅",
+          "if": "shared"
+        },
+        {
+          "f": "alert",
+          "t": "Peringatan Jalanin: kami menerima laporan pembagian data penumpang kepada pihak lain. Pelanggaran berikutnya dapat menonaktifkan akun.",
+          "if": "shared",
+          "set": "warned"
+        },
+        {
+          "f": "group",
+          "who": "Bang Ucok",
+          "t": "Keluarga Bayu belum bisa dihubungi. Operasinya ditunda 😔",
+          "ifnot": "helped"
+        },
+        {
+          "f": "group",
+          "who": "Bang Ucok",
+          "t": "Penabraknya udah dibawa ke Polsek. Makasih yang kirim foto 👊",
+          "if": "exposed"
+        },
+        {
+          "f": "group",
+          "who": "Mbak Yanti",
+          "t": "Eh ada yang dateng ke RS ngaku nyerempet Bayu. Nangis di depan adeknya. Mau nanggung biaya katanya",
+          "if": "confront"
+        },
+        {
+          "f": "group",
+          "who": "Bang Ucok",
+          "t": "Patungan buat Bayu ya. Seikhlasnya. Transfer ke gw, nanti gw rekap di sini."
+        }
+      ],
+      "choices": [
+        {
+          "label": "Transfer Rp 50.000",
+          "to": "o6",
+          "cash": -50000,
+          "set": "give"
+        },
+        {
+          "label": "Transfer Rp 20.000",
+          "to": "o6",
+          "cash": -20000,
+          "set": "give"
+        },
+        {
+          "label": "Nanti dulu, setoran belum cukup",
+          "to": "o6"
+        }
+      ]
+    },
+    "o6": {
+      "time": "02:40",
+      "msgs": [],
+      "offer": {
+        "name": "Bu Wati",
+        "rating": 5,
+        "fare": 15000,
+        "km": 2.8,
+        "from": "Gang Kober, Palmerah",
+        "to": "Pasar Palmerah",
+        "note": "bawa termos nasi uduk 3, pelan2 ya nak",
+        "accept": "t6",
+        "skip": "o6x"
+      }
+    },
+    "o6x": {
+      "msgs": [
+        {
+          "f": "narr",
+          "t": "Kamu parkir di depan minimarket dan tertidur dua puluh menit dengan mesin menyala."
+        }
+      ],
+      "next": "o7"
+    },
+    "t6": {
+      "time": "02:44",
+      "status": "Mengantar · Bu Wati",
+      "route": {
+        "from": "Gang Kober, Palmerah",
+        "to": "Pasar Palmerah"
+      },
+      "msgs": [
+        {
+          "f": "say",
+          "who": "Bu Wati",
+          "t": "Pelan-pelan ya, Nak. Ini nasi uduk buat dagang subuh."
+        },
+        {
+          "f": "say",
+          "who": "Bu Wati",
+          "t": "Biasanya yang antar saya si Bayu, pakai motor. Tadi saya telepon nggak diangkat."
+        },
+        {
+          "f": "narr",
+          "t": "Matanya jatuh ke dasbor.",
+          "if": "gelang"
+        },
+        {
+          "f": "say",
+          "who": "Bu Wati",
+          "t": "Itu… gelang Bayu? Bayu kenapa, Nak?",
+          "if": "gelang"
+        },
+        {
+          "f": "narr",
+          "t": "Kamu menceritakan semuanya, sepelan yang kamu bisa.",
+          "if": "gelang"
+        },
+        {
+          "f": "say",
+          "who": "Bu Wati",
+          "t": "Ya Allah. Anak itu tiap pagi bantu saya angkat termos, nggak pernah mau dibayar.",
+          "if": "gelang"
+        },
+        {
+          "f": "narr",
+          "t": "Kamu tidak bilang apa-apa. Bu Wati bersenandung shalawat sampai pasar.",
+          "ifnot": "gelang"
+        },
+        {
+          "f": "pay",
+          "fare": 15000,
+          "rating": 5,
+          "note": "makasih nak, sehat2"
+        },
+        {
+          "f": "narr",
+          "t": "Dia memaksamu membawa sebungkus nasi uduk. Masih hangat."
+        }
+      ],
+      "next": "o7"
+    },
+    "o7": {
+      "time": "04:05",
+      "status": "Menunggu order",
+      "msgs": [
+        {
+          "f": "sms",
+          "who": "Sekar",
+          "t": "Pak, ini Sekar. Operasinya lancar. Bayu udah sadar, katanya mau ketemu driver yang nganter saya. Kalau sempat ke sini ya Pak 🙏",
+          "if": "detour"
+        }
+      ],
+      "next": [
+        {
+          "if": "detour",
+          "to": "o7choice"
+        },
+        {
+          "to": "o7a"
+        }
+      ]
+    },
+    "o7choice": {
+      "msgs": [
+        {
+          "f": "narr",
+          "t": "Bersamaan, aplikasi berbunyi: order ke bandara. Rp 92.000. Order paling besar malam ini."
+        }
+      ],
+      "choices": [
+        {
+          "label": "Ke Harapan Kita dulu (lewatkan order bandara)",
+          "to": "visit",
+          "set": "visit"
+        },
+        {
+          "label": "Ambil order bandara",
+          "to": "o7a"
+        }
+      ]
+    },
+    "o7a": {
+      "time": "04:06",
+      "msgs": [],
+      "offer": {
+        "name": "Gilang",
+        "rating": 4.8,
+        "fare": 92000,
+        "km": 31,
+        "from": "Palmerah",
+        "to": "Bandara Soekarno-Hatta T3",
+        "note": "flight jam 6. tolong ya mas",
+        "accept": "t7",
+        "skip": "t7x"
+      }
+    },
+    "t7": {
+      "time": "04:10",
+      "mood": "dawn",
+      "status": "Mengantar · Gilang",
+      "route": {
+        "from": "Palmerah",
+        "to": "Bandara Soekarno-Hatta T3"
+      },
+      "msgs": [
+        {
+          "f": "narr",
+          "t": "Gilang tidur sebelum tol. Langit di atas Cengkareng berubah dari hitam ke biru tua."
+        },
+        {
+          "f": "pay",
+          "fare": 92000,
+          "rating": 5,
+          "note": "aman mas, keburu"
+        }
+      ],
+      "next": "dawn"
+    },
+    "t7x": {
+      "msgs": [
+        {
+          "f": "narr",
+          "t": "Kamu melewatkannya. Tidak ada order lagi sampai subuh."
+        }
+      ],
+      "next": "dawn"
+    },
+    "visit": {
+      "time": "04:20",
+      "mood": "dawn",
+      "status": "Offline",
+      "route": {
+        "from": "Palmerah",
+        "to": "RS Harapan Kita",
+        "pax": "–"
+      },
+      "msgs": [
+        {
+          "f": "narr",
+          "t": "Ruang pemulihan lantai tiga. Bayu pucat, kakinya terbungkus gips sampai paha."
+        },
+        {
+          "f": "say",
+          "who": "Bayu",
+          "t": "Jadi lo yang nganter adek gue."
+        },
+        {
+          "f": "narr",
+          "t": "Kamu mengeluarkan gelang dari saku dan meletakkannya di meja."
+        },
+        {
+          "f": "say",
+          "who": "Bayu",
+          "t": "Wah. Kenang-kenangan."
+        },
+        {
+          "f": "narr",
+          "t": "Di kursi lorong, Reno tertidur dengan kemeja yang sama.",
+          "if": "confront"
+        },
+        {
+          "f": "say",
+          "who": "Bayu",
+          "t": "Besok-besok kalau setoran kurang, bilang grup. Anak-anak pangkalan nggak pernah ninggalin."
+        },
+        {
+          "f": "group",
+          "who": "Bang Ucok",
+          "t": "Bro yang jemput adeknya Bayu, ternyata anak baru ya. Lo nggak narik 2 jam buat dia. Anak-anak patungan buat setoran lo juga 🤝"
+        },
+        {
+          "f": "cash",
+          "amount": 60000,
+          "t": "Transfer masuk dari Bang Ucok: patungan anak pangkalan"
+        }
+      ],
+      "next": "dawn"
+    },
+    "dawn": {
+      "time": "05:00",
+      "mood": "dawn",
+      "status": "Offline",
+      "msgs": [
+        {
+          "f": "narr",
+          "t": "Azan subuh dari tiga masjid sekaligus, saling bertabrakan."
+        },
+        {
+          "f": "narr",
+          "t": "Kamu memakan nasi uduk Bu Wati di kap mesin.",
+          "if": "gelang"
+        },
+        {
+          "f": "narr",
+          "t": "Di profil aplikasimu, satu peringatan kuning masih menempel.",
+          "if": "warned"
+        },
+        {
+          "f": "sms",
+          "who": "Pak Yusuf (rental)",
+          "t": "Ardi, jam 7 ya. Jangan telat."
+        }
+      ],
+      "next": [
+        {
+          "if": [
+            "helped",
+            "confront"
+          ],
+          "to": "e_subuh"
+        },
+        {
+          "if": "helped",
+          "minCash": 250000,
+          "to": "e_tepat"
+        },
+        {
+          "if": "helped",
+          "to": "e_kurang"
+        },
+        {
+          "minCash": 250000,
+          "to": "e_aman"
+        },
+        {
+          "to": "e_biasa"
+        }
+      ]
+    },
+    "e_subuh": {
+      "msgs": [
+        {
+          "f": "narr",
+          "t": "Pukul tujuh kamu menyerahkan setoran ke Pak Yusuf. Utuh.",
+          "minCash": 250000
+        },
+        {
+          "f": "narr",
+          "t": "Pukul tujuh setoranmu kurang. Pak Yusuf menghela napas, lalu membaca grup yang kamu tunjukkan. “Ya udah. Besok lunasin.”",
+          "maxCash": 249999
+        },
+        {
+          "f": "narr",
+          "t": "Siang itu Reno mentransfer biaya operasi Bayu dan menyerahkan diri ke Polsek Palmerah, ditemani Sekar."
+        }
+      ],
+      "end": {
+        "id": "subuh",
+        "title": "Subuh di Harapan Kita",
+        "text": "Bayu dioperasi tepat waktu, dan orang yang menabraknya datang sendiri untuk bertanggung jawab. Kamu tidak menyelamatkan siapa-siapa. Kamu hanya tidak lewat begitu saja.",
+        "tone": "good",
+        "img": "/img/akhir/subuh.svg",
+        "imgAlt": "Subuh di depan rumah sakit, langit jingga, mobil terparkir di lobi"
+      }
+    },
+    "e_tepat": {
+      "msgs": [
+        {
+          "f": "narr",
+          "t": "Pukul tujuh kamu menyerahkan setoran ke Pak Yusuf. Utuh, bau bawang sedikit."
+        },
+        {
+          "f": "narr",
+          "t": "Siang itu Reno diperiksa di Polsek Palmerah. Foto darimu jadi bukti pertama.",
+          "if": "exposed"
+        },
+        {
+          "f": "narr",
+          "t": "Mobil putih berstiker kucing itu belum ditemukan. Grup masih mencarinya.",
+          "ifnot": "exposed"
+        }
+      ],
+      "end": {
+        "id": "tepat",
+        "title": "Sebelum Jam Dua",
+        "text": "Sekar sampai sebelum batas waktunya, dan setoranmu tetap aman. Malam ini kamu berhenti di saat yang tepat, lalu tetap jalan.",
+        "tone": "good",
+        "img": "/img/akhir/tepat.svg",
+        "imgAlt": "Jam dinding rumah sakit menunjukkan 01.55, lampu ruang operasi menyala"
+      }
+    },
+    "e_kurang": {
+      "msgs": [
+        {
+          "f": "narr",
+          "t": "Setoranmu kurang. Pak Yusuf mencatatnya di buku yang sama, di bawah angka kemarin."
+        }
+      ],
+      "end": {
+        "id": "kurang",
+        "title": "Kurang, tapi Tidak Sendirian",
+        "text": "Bayu dioperasi tepat waktu. Setoranmu tidak. Tapi di grup, namamu sekarang dipanggil dengan ‘bro’, bukan ‘anak baru’.",
+        "tone": "neutral",
+        "img": "/img/akhir/kurang.svg",
+        "imgAlt": "Mobil di pinggir jalan saat subuh, layar HP penuh pesan grup"
+      }
+    },
+    "e_aman": {
+      "msgs": [
+        {
+          "f": "group",
+          "who": "Bang Ucok",
+          "t": "Operasi Bayu baru bisa jam 6. Dokter bilang kakinya mungkin nggak bisa pulih penuh 😔"
+        },
+        {
+          "f": "narr",
+          "t": "Pukul tujuh kamu menyerahkan setoran ke Pak Yusuf. Utuh."
+        }
+      ],
+      "end": {
+        "id": "aman",
+        "title": "Setoran Aman",
+        "text": "Angkanya pas. Besok mobilnya masih boleh kamu bawa. Dan kamu tidak akan pernah tahu apa yang berubah seandainya kamu berhenti sebentar.",
+        "tone": "neutral",
+        "img": "/img/akhir/aman.svg",
+        "imgAlt": "Amplop setoran di dasbor, jalan kosong menjelang pagi"
+      }
+    },
+    "e_biasa": {
+      "msgs": [
+        {
+          "f": "group",
+          "who": "Bang Ucok",
+          "t": "Operasi Bayu baru bisa jam 6. Doain ya"
+        },
+        {
+          "f": "narr",
+          "t": "Setoranmu kurang. Pak Yusuf tidak bilang apa-apa; dia hanya menyodorkan buku catatan."
+        }
+      ],
+      "end": {
+        "id": "biasa",
+        "title": "Malam yang Biasa",
+        "text": "Tidak ada yang terjadi padamu malam ini. Di Jakarta, itu bisa berarti beruntung, bisa juga berarti kamu melewatkan sesuatu.",
+        "tone": "bad",
+        "img": "/img/akhir/biasa.svg",
+        "imgAlt": "Jalan Jakarta yang kosong di bawah lampu jalan, malam belum selesai"
+      }
+    }
+  }
+}

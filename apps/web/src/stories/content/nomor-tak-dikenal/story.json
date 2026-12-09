@@ -1,0 +1,1211 @@
+{
+  "id": "ntd",
+  "engine": "chat",
+  "version": 1,
+  "audio": { "theme": "kamar" },
+  "meta": {
+    "title": "Nomor Tak Dikenal",
+    "lang": "id",
+    "themeColor": "#0b1020",
+    "description": "Cerita misteri interaktif dalam format chat. Pilihanmu menentukan akhir cerita.",
+    "ogDescription": "Tengah malam, nomor asing mengirimimu pesan. Balas?",
+    "card": {
+      "format": "Chat · 3 bab · 4 akhir",
+      "cta": "Mulai baca",
+      "accent": "#4f6bff",
+      "logline": "Tengah malam, nomor asing mengirimimu pesan. Ada yang hilang di sekolahmu, dan dia tahu kamu bisa membantu."
+    }
+  },
+  "chapters": {
+    "1": "Tengah Malam",
+    "2": "Loker 117",
+    "3": "Lab Kimia 3"
+  },
+  "contact": {
+    "unknown": "unknown",
+    "revealed": "nayla"
+  },
+  "characters": {
+    "unknown": {
+      "name": "Nomor tidak dikenal",
+      "role": "Mengirim pesan tengah malam",
+      "img": "/img/tokoh/unknown.svg",
+      "facts": [
+        {
+          "t": "Pesan pertama datang pukul 23.47: \"kamu masih bangun?\""
+        }
+      ]
+    },
+    "nayla": {
+      "name": "Nayla",
+      "role": "Teman sekelasmu di XI-3",
+      "img": "/img/tokoh/nayla.svg",
+      "facts": [
+        {
+          "t": "Menghilang tiga hari tanpa kabar. Sekolah bilang dia sakit."
+        },
+        {
+          "t": "Kamu pernah meminjaminya payung tanggal 3 September.",
+          "if": "knew"
+        },
+        {
+          "t": "Menyimpan botol \"Sampel 7\" di loker 117.",
+          "clue": "botol"
+        },
+        {
+          "t": "Membuang nomor lamanya setelah kamu melapor ke Bu Rina.",
+          "if": "reported",
+          "visited": "b2_rina"
+        },
+        {
+          "t": "Menemukan catatan penjualan bahan kimia lab milik Pak Hendra.",
+          "visited": "b2_dimas"
+        }
+      ]
+    },
+    "raka": {
+      "name": "Raka",
+      "role": "Ketua OSIS · asisten lab Pak Hendra",
+      "img": "/img/tokoh/raka.svg",
+      "facts": [
+        {
+          "t": "Memergokimu di depan loker Nayla pagi-pagi."
+        },
+        {
+          "t": "Ternyata juga curiga: tiap Selasa malam ada yang aneh di lab.",
+          "if": "honestRaka"
+        },
+        {
+          "t": "Kamu berbohong padanya. Dia bilang dia bukan musuhmu.",
+          "ifnot": "honestRaka",
+          "visited": "b2_raka_lie"
+        },
+        {
+          "t": "Mengirim rekaman CCTV lorong lantai 4.",
+          "clue": "cctv"
+        }
+      ]
+    },
+    "rina": {
+      "name": "Bu Rina",
+      "role": "Wakil kepala sekolah bidang kesiswaan",
+      "img": "/img/tokoh/rina.svg",
+      "facts": [
+        {
+          "t": "Setelah laporanmu, dia bertanya langsung ke Pak Hendra.",
+          "if": "reported"
+        },
+        {
+          "t": "Mengakui kesalahannya dan mau mendengarkan buktimu.",
+          "visited": "b3_adult"
+        }
+      ]
+    },
+    "dimas": {
+      "name": "Kak Dimas",
+      "role": "Alumni · dikeluarkan dua tahun lalu",
+      "img": "/img/tokoh/dimas.svg",
+      "facts": [
+        {
+          "t": "Nomornya ada di kertas dalam loker 117.",
+          "clue": "dimas"
+        },
+        {
+          "t": "Tangannya terbakar saat praktikum dengan botol berlabel etanol. Dia yang disalahkan.",
+          "clue": "kebakaran"
+        },
+        {
+          "t": "Ibunya pernah melapor ke Dinas Pendidikan, tapi ditolak karena tidak ada bukti.",
+          "if": "allyDimas"
+        },
+        {
+          "t": "Bersedia melapor bersamamu.",
+          "if": "allyDimas"
+        }
+      ]
+    },
+    "hendra": {
+      "name": "Pak Hendra",
+      "role": "Guru Kimia · pembina Lab Kimia 3",
+      "img": "/img/tokoh/hendra.svg",
+      "facts": [
+        {
+          "t": "Bilang ke Bu Rina bahwa Nayla \"izin sakit\".",
+          "if": "reported",
+          "visited": "b2_rina"
+        },
+        {
+          "t": "Diduga menjual bahan kimia lab dan mengisi ulang botolnya dengan barang murah.",
+          "visited": "b2_dimas"
+        },
+        {
+          "t": "Melihatmu di lorong loker dan mengundangmu ke lab.",
+          "visited": "b2_end"
+        },
+        {
+          "t": "Terekam CCTV membawa kardus berisi botol keluar lab pukul 22.14.",
+          "clue": "cctv"
+        }
+      ]
+    }
+  },
+  "lock": {
+    "date": "Selasa, 14 Oktober",
+    "time": "23.47",
+    "preview": "kamu masih bangun?"
+  },
+  "start": "start",
+  "ui": {
+    "end": {
+      "kicker": "Tamat",
+      "newBadge": "✨ Ending baru!",
+      "found": "{n}/{total} ending ditemukan",
+      "buttons": {
+        "again": "Ulangi Bab {chapter}",
+        "restart": "Mulai dari awal"
+      },
+      "stats": [
+        {
+          "key": "clues",
+          "label": "Petunjuk"
+        },
+        {
+          "key": "met",
+          "label": "Tokoh ditemui"
+        },
+        {
+          "key": "endings",
+          "label": "Ending"
+        }
+      ]
+    }
+  },
+  "nodes": {
+    "start": {
+      "chapter": 1,
+      "mood": "night",
+      "recap": "Tengah malam, nomor asing mengirimimu pesan.",
+      "msgs": [
+        {
+          "f": "sys",
+          "t": "Selasa, 23.47"
+        },
+        {
+          "f": "them",
+          "t": "kamu masih bangun?"
+        },
+        {
+          "f": "them",
+          "t": "ini aku. jangan simpan nomor ini."
+        }
+      ],
+      "choices": [
+        {
+          "label": "Siapa ini?",
+          "to": "who"
+        },
+        {
+          "label": "Nayla?? Kamu ke mana aja 3 hari ini",
+          "to": "knew",
+          "set": "knew",
+          "note": "Nayla akan mengingat ini."
+        }
+      ]
+    },
+    "who": {
+      "recap": "Dia mengaku sebagai Nayla, teman sekelasmu yang menghilang 3 hari.",
+      "msgs": [
+        {
+          "f": "them",
+          "t": "…kamu beneran nggak kenal aku?"
+        },
+        {
+          "f": "them",
+          "t": "oke. wajar sih."
+        },
+        {
+          "f": "them",
+          "t": "aku Nayla.",
+          "reveal": true
+        }
+      ],
+      "next": "mid"
+    },
+    "knew": {
+      "mood": "warm",
+      "recap": "Kamu langsung mengenali Nayla, temanmu yang menghilang 3 hari. Dia tersentuh.",
+      "msgs": [
+        {
+          "f": "them",
+          "t": "kamu langsung tahu itu aku.",
+          "reveal": true
+        },
+        {
+          "f": "them",
+          "t": "makasih. serius."
+        }
+      ],
+      "next": "mid"
+    },
+    "mid": {
+      "mood": "night",
+      "recap": "Nayla melarangmu masuk Lab Kimia 3 dan mengirim foto pintunya.",
+      "msgs": [
+        {
+          "f": "them",
+          "t": "dengerin. besok jangan masuk lab kimia lantai 3."
+        },
+        {
+          "f": "them",
+          "img": "/img/lab-kimia-3.svg",
+          "alt": "Pintu Lab Kimia 3 dalam gelap, cahaya merah dari celah bawah pintu",
+          "caption": "Foto dari Nayla, 23.49",
+          "clue": {
+            "id": "foto",
+            "title": "Foto pintu Lab Kimia 3",
+            "detail": "Ada cahaya merah dari celah bawah pintu. Dikirim 23.49.",
+            "img": "/img/lab-kimia-3.svg"
+          }
+        },
+        {
+          "f": "them",
+          "t": "apa pun yang Pak Hendra bilang."
+        },
+        {
+          "f": "them",
+          "t": "dia tahu soal botol yang",
+          "del": true,
+          "clue": {
+            "id": "hapus",
+            "title": "Pesan yang dihapus",
+            "detail": "\"dia tahu soal botol yang…\". Botol apa?"
+          }
+        }
+      ],
+      "choices": [
+        {
+          "label": "Kenapa? Kamu di mana sekarang?",
+          "to": "why"
+        },
+        {
+          "label": "Aku lapor ke Bu Rina ya",
+          "to": "report",
+          "set": "reported",
+          "note": "Nayla tidak suka ini."
+        }
+      ]
+    },
+    "why": {
+      "recap": "Nayla meninggalkan pesan suara berbisik dan mengajakmu bertemu jam 6 pagi.",
+      "msgs": [
+        {
+          "f": "them",
+          "t": "nggak bisa jelasin di sini."
+        },
+        {
+          "f": "them",
+          "t": "kamu satu-satunya yang nyariin aku. jadi aku percaya kamu.",
+          "if": "knew"
+        },
+        {
+          "f": "them",
+          "t": "jujur aku belum tahu bisa percaya kamu atau nggak.",
+          "ifnot": "knew"
+        },
+        {
+          "f": "them",
+          "voice": {
+            "dur": 4.5,
+            "text": "(berbisik, ada suara pintu di belakang) …kalau aku nggak muncul, buka loker 117. jangan sampai ada yang lihat."
+          },
+          "clue": {
+            "id": "loker",
+            "title": "Loker 117",
+            "detail": "Dibuka hanya kalau Nayla tidak muncul."
+          }
+        },
+        {
+          "f": "them",
+          "t": "jam 6 pagi. gerbang belakang."
+        }
+      ],
+      "chapterEnd": {
+        "title": "Akhir Bab 1: Gerbang Belakang",
+        "text": "Besok pagi, kamu punya janji yang tidak boleh diketahui siapa pun."
+      },
+      "next": "b2_gate"
+    },
+    "report": {
+      "mood": "danger",
+      "recap": "Kamu bilang akan melapor ke Bu Rina. Nayla panik, lalu menghilang lagi.",
+      "msgs": [
+        {
+          "f": "them",
+          "t": "JANGAN.",
+          "shake": true
+        },
+        {
+          "f": "them",
+          "t": "dulu dia juga \"lapor\"."
+        },
+        {
+          "f": "them",
+          "t": "lihat sekarang aku di mana."
+        },
+        {
+          "f": "sys",
+          "t": "Nayla terakhir dilihat 23.52",
+          "status": "terakhir dilihat 23.52"
+        }
+      ],
+      "chapterEnd": {
+        "title": "Akhir Bab 1: Terakhir Dilihat",
+        "text": "Pesanmu berikutnya tidak pernah centang dua."
+      },
+      "next": "b2_rina"
+    },
+    "b2_gate": {
+      "chapter": 2,
+      "mood": "dawn",
+      "recap": "Subuh di gerbang belakang. Nayla tidak datang: ada mobil abu-abu yang menunggu.",
+      "msgs": [
+        {
+          "f": "scene",
+          "t": "Rabu, 05.52",
+          "s": "Gerbang belakang sekolah"
+        },
+        {
+          "f": "me",
+          "t": "aku udah di gerbang belakang"
+        },
+        {
+          "f": "them",
+          "t": "jangan nengok ke pos satpam."
+        },
+        {
+          "f": "them",
+          "t": "ada mobil abu-abu parkir di depan. udah dari jam 5."
+        },
+        {
+          "f": "them",
+          "t": "aku nggak bisa ke situ. maaf."
+        },
+        {
+          "f": "them",
+          "t": "loker 117. sekarang, sebelum anak-anak dateng."
+        },
+        {
+          "f": "them",
+          "t": "kodenya 0309."
+        },
+        {
+          "f": "them",
+          "t": "tanggal kamu minjemin aku payung. inget?",
+          "if": "knew"
+        },
+        {
+          "f": "them",
+          "t": "jangan tanya kenapa angkanya itu.",
+          "ifnot": "knew"
+        },
+        {
+          "f": "sys",
+          "t": "Nayla terakhir dilihat 05.54",
+          "status": "terakhir dilihat 05.54"
+        }
+      ],
+      "next": "b2_locker"
+    },
+    "b2_rina": {
+      "chapter": 2,
+      "mood": "dawn",
+      "recap": "Bu Rina bertanya langsung ke Pak Hendra. Nayla menghubungimu dari nomor baru: dia ketahuan.",
+      "chat": "rina",
+      "msgs": [
+        {
+          "f": "scene",
+          "t": "Rabu, 06.40",
+          "s": "Ruang kelas XI-3"
+        },
+        {
+          "f": "them",
+          "t": "Selamat pagi. Terima kasih atas laporanmu semalam."
+        },
+        {
+          "f": "them",
+          "t": "Saya sudah konfirmasi ke Pak Hendra. Beliau bilang Nayla izin sakit dan keluarganya sudah tahu."
+        },
+        {
+          "f": "them",
+          "t": "Jadi kamu tidak perlu khawatir, ya. Fokus belajar."
+        },
+        {
+          "f": "sys",
+          "t": "📞 Panggilan tak terjawab · nomor tidak dikenal",
+          "chat": "unknown"
+        },
+        {
+          "f": "them",
+          "t": "ini nomor baru. yang lama udah aku buang."
+        },
+        {
+          "f": "them",
+          "reveal": true,
+          "voice": {
+            "dur": 5,
+            "text": "(napas cepat) kamu bikin dia tahu aku ngomong sama kamu. …tapi aku nggak punya siapa-siapa lagi. loker 117. kodenya 0309. cepet, sebelum dia duluan."
+          }
+        }
+      ],
+      "next": "b2_locker"
+    },
+    "b2_locker": {
+      "mood": "night",
+      "recap": "Kamu membuka loker 117 dan menemukan pesan Nayla: \"Tanya Kak Dimas.\"",
+      "msgs": [
+        {
+          "f": "scene",
+          "t": "06.58",
+          "s": "Lorong loker lantai 2"
+        },
+        {
+          "f": "narr",
+          "t": "Kamu memasukkan 0-3-0-9. Klik. Pintu loker terbuka."
+        },
+        {
+          "f": "me",
+          "ifnot": "reported",
+          "set": "bottle",
+          "img": "/img/loker-117.svg",
+          "alt": "Isi loker 117: botol kaca kecil berlabel ETANOL 96% bertuliskan Sampel 7, dan kertas terlipat",
+          "caption": "Foto yang kamu kirim ke Nayla, 06.59",
+          "clue": {
+            "id": "botol",
+            "title": "Botol \"Sampel 7\"",
+            "detail": "Labelnya ETANOL 96%, tapi cairannya keruh kekuningan dan baunya tajam. Bukan alkohol.",
+            "img": "/img/loker-117.svg"
+          }
+        },
+        {
+          "f": "me",
+          "if": "reported",
+          "img": "/img/loker-117-kosong.svg",
+          "alt": "Loker 117 hampir kosong: hanya kertas terlipat dan bekas lingkaran botol di debu",
+          "caption": "Foto yang kamu kirim ke Nayla, 06.59",
+          "clue": {
+            "id": "bekas",
+            "title": "Botol yang hilang",
+            "detail": "Ada lingkaran bersih di debu rak. Seseorang mengambil botolnya lebih dulu.",
+            "img": "/img/loker-117-kosong.svg"
+          }
+        },
+        {
+          "f": "them",
+          "t": "itu dia. jangan dibuka tutupnya.",
+          "ifnot": "reported"
+        },
+        {
+          "f": "them",
+          "t": "simpen di tas. jangan sampai pecah.",
+          "ifnot": "reported"
+        },
+        {
+          "f": "them",
+          "t": "…dia udah ambil botolnya.",
+          "if": "reported"
+        },
+        {
+          "f": "them",
+          "t": "nggak apa-apa. kertasnya masih ada kan?",
+          "if": "reported"
+        },
+        {
+          "f": "me",
+          "t": "ada kertas. isinya nomor HP sama tulisan \"Tanya Kak Dimas\"",
+          "clue": {
+            "id": "dimas",
+            "title": "Kak Dimas",
+            "detail": "Nomor HP di kertas dalam loker. Alumni sekolah."
+          }
+        },
+        {
+          "f": "them",
+          "t": "Kak Dimas. alumni. 2 tahun lalu tangannya kebakar di lab."
+        },
+        {
+          "f": "them",
+          "t": "sekolah bilang itu salahnya. dia dikeluarin."
+        },
+        {
+          "f": "them",
+          "t": "dia nggak salah."
+        }
+      ],
+      "next": "b2_raka"
+    },
+    "b2_raka": {
+      "recap": "Raka, ketua OSIS dan asisten lab Pak Hendra, memergokimu di depan loker Nayla.",
+      "chat": "raka",
+      "msgs": [
+        {
+          "f": "them",
+          "t": "eh"
+        },
+        {
+          "f": "them",
+          "t": "lo ngapain buka loker orang jam segini?"
+        },
+        {
+          "f": "them",
+          "t": "itu lokernya Nayla kan. gue liat dari tangga."
+        }
+      ],
+      "choices": [
+        {
+          "label": "Jujur: Nayla minta tolong. Ada yang nggak beres sama Pak Hendra.",
+          "to": "b2_raka_honest",
+          "set": "honestRaka",
+          "note": "Raka akan mengingat ini."
+        },
+        {
+          "label": "Bohong: cuma ambil buku catatan yang dia pinjem.",
+          "to": "b2_raka_lie",
+          "note": "Raka tidak sepenuhnya percaya."
+        }
+      ]
+    },
+    "b2_raka_honest": {
+      "recap": "Kamu jujur ke Raka. Dia ternyata juga curiga dan menawarkan rekaman CCTV OSIS.",
+      "msgs": [
+        {
+          "f": "them",
+          "t": "…"
+        },
+        {
+          "f": "them",
+          "t": "oke. ini gila, tapi gue percaya."
+        },
+        {
+          "f": "them",
+          "t": "gue asisten lab Pak Hendra dari kelas X. tiap Selasa malem ada yang aneh."
+        },
+        {
+          "f": "them",
+          "t": "OSIS pegang akses rekaman CCTV lorong. gue cariin."
+        }
+      ],
+      "next": "b2_dimas"
+    },
+    "b2_raka_lie": {
+      "recap": "Kamu berbohong ke Raka. Dia bilang Pak Hendra terus menanyakan Nayla.",
+      "msgs": [
+        {
+          "f": "them",
+          "t": "buku catatan. oke."
+        },
+        {
+          "f": "them",
+          "t": "fyi Pak Hendra nanyain Nayla terus ke gue minggu ini."
+        },
+        {
+          "f": "them",
+          "t": "kalau ada apa-apa, mending lo cerita. gue bukan musuh lo."
+        },
+        {
+          "f": "sys",
+          "t": "Raka terakhir dilihat 07.02",
+          "status": "terakhir dilihat 07.02"
+        }
+      ],
+      "next": "b2_dimas"
+    },
+    "b2_dimas": {
+      "mood": "warm",
+      "recap": "Kak Dimas bercerita: dua tahun lalu botol berlabel etanol meledak di tangannya, dan dia yang disalahkan.",
+      "chat": "dimas",
+      "msgs": [
+        {
+          "f": "scene",
+          "t": "12.15",
+          "s": "Istirahat kedua · atap sekolah"
+        },
+        {
+          "f": "me",
+          "t": "Kak Dimas? Aku temen Nayla. Dapet nomor Kakak dari lokernya."
+        },
+        {
+          "f": "them",
+          "t": "Nayla akhirnya ngasih nomorku ke orang."
+        },
+        {
+          "f": "them",
+          "t": "berarti dia percaya kamu, Dek."
+        },
+        {
+          "f": "them",
+          "voice": {
+            "dur": 6,
+            "text": "Dua tahun lalu aku praktikum pakai botol berlabel etanol. Begitu kena api, nyalanya aneh, terus botolnya pecah. Itu bukan etanol. Aku bilang ke Pak Hendra… besoknya aku yang dituduh main-main di lab."
+          },
+          "clue": {
+            "id": "kebakaran",
+            "title": "Kecelakaan lab 2 tahun lalu",
+            "detail": "Botol berlabel etanol ternyata berisi zat lain. Kak Dimas yang disalahkan dan dikeluarkan."
+          }
+        },
+        {
+          "f": "them",
+          "t": "Nayla nemu catatan Pak Hendra. bahan kimia lab dijual ke luar, botolnya diisi ulang barang murah."
+        },
+        {
+          "f": "them",
+          "t": "yang bahaya bukan cuma buat aku. tiap praktikum, Dek."
+        }
+      ],
+      "choices": [
+        {
+          "label": "Kak, ayo laporkan sama-sama. Ke orang dewasa yang bisa dipercaya.",
+          "to": "b2_dimas_yes",
+          "set": "allyDimas",
+          "note": "Kak Dimas mulai berani lagi."
+        },
+        {
+          "label": "Aku cari bukti sendiri dulu. Makin sedikit yang tahu makin aman.",
+          "to": "b2_dimas_no",
+          "note": "Kamu memilih jalan sendiri."
+        }
+      ]
+    },
+    "b2_dimas_yes": {
+      "recap": "Kak Dimas setuju melapor bersamamu jika ada bukti.",
+      "msgs": [
+        {
+          "f": "them",
+          "t": "…udah dua tahun nggak ada yang ngajak aku ngomong soal ini."
+        },
+        {
+          "f": "them",
+          "t": "mamaku dulu sempat lapor ke Dinas Pendidikan. ditolak, katanya nggak ada bukti."
+        },
+        {
+          "f": "them",
+          "t": "kalau sekarang ada bukti, aku ikut. kabarin aku apa pun yang terjadi."
+        }
+      ],
+      "next": "b2_end"
+    },
+    "b2_dimas_no": {
+      "recap": "Kamu memutuskan mencari bukti sendirian.",
+      "msgs": [
+        {
+          "f": "them",
+          "t": "hati-hati, Dek."
+        },
+        {
+          "f": "them",
+          "t": "aku dulu juga mikir gitu."
+        }
+      ],
+      "next": "b2_end"
+    },
+    "b2_end": {
+      "mood": "danger",
+      "recap": "Sepulang sekolah, Pak Hendra mengirimimu pesan: dia melihatmu di loker, dan memintamu datang ke lab.",
+      "chat": "hendra",
+      "msgs": [
+        {
+          "f": "scene",
+          "t": "15.31",
+          "s": "Bel pulang"
+        },
+        {
+          "f": "them",
+          "t": "Selamat sore."
+        },
+        {
+          "f": "them",
+          "t": "Saya lihat kamu di lorong loker tadi pagi.",
+          "shake": true
+        },
+        {
+          "f": "them",
+          "t": "Dan terima kasih sudah begitu peduli pada Nayla sampai melapor ke Bu Rina.",
+          "if": "reported"
+        },
+        {
+          "f": "them",
+          "t": "Mampir ke lab sebentar ya, sebelum pulang. Ada yang perlu kita bicarakan."
+        },
+        {
+          "f": "them",
+          "t": "— H."
+        }
+      ],
+      "chapterEnd": {
+        "title": "Akhir Bab 2: Undangan",
+        "text": "Lab Kimia 3. Lantai paling atas. Sebelum pulang."
+      },
+      "next": "b3_start"
+    },
+    "b3_start": {
+      "chapter": 3,
+      "mood": "danger",
+      "recap": "Di tangga menuju lab, kamu harus memutuskan: datang sendiri, ke Bu Rina, atau menyebarkan semuanya.",
+      "chat": "nayla",
+      "msgs": [
+        {
+          "f": "scene",
+          "t": "15.34",
+          "s": "Tangga menuju lantai 4"
+        },
+        {
+          "f": "me",
+          "t": "Pak Hendra nyuruh aku ke lab sekarang."
+        },
+        {
+          "f": "them",
+          "t": "JANGAN SENDIRIAN.",
+          "shake": true
+        },
+        {
+          "f": "them",
+          "t": "please."
+        },
+        {
+          "f": "them",
+          "t": "kalau ada yang bisa kamu percaya, sekarang waktunya."
+        },
+        {
+          "f": "sys",
+          "t": "Pesan baru dari Raka",
+          "if": "honestRaka",
+          "chat": "raka"
+        },
+        {
+          "f": "them",
+          "t": "ketemu. CCTV lorong lantai 4, Selasa malem.",
+          "if": "honestRaka"
+        },
+        {
+          "f": "them",
+          "if": "honestRaka",
+          "set": "cctv",
+          "img": "/img/cctv-lorong.svg",
+          "alt": "Tangkapan CCTV hitam-putih: sosok membawa kardus keluar dari Lab Kimia 3, pukul 22.14",
+          "caption": "CCTV lorong lantai 4 · Selasa 22.14",
+          "clue": {
+            "id": "cctv",
+            "title": "Rekaman CCTV Selasa 22.14",
+            "detail": "Pak Hendra membawa kardus berisi botol keluar dari Lab Kimia 3 menuju parkiran.",
+            "img": "/img/cctv-lorong.svg"
+          }
+        },
+        {
+          "f": "them",
+          "t": "kardus isi botol. dibawa ke mobil abu-abu. gue udah simpen salinannya.",
+          "if": "honestRaka"
+        }
+      ],
+      "choices": [
+        {
+          "label": "Datang ke lab sendirian. Dengar dulu apa maunya.",
+          "to": "b3_alone"
+        },
+        {
+          "label": "Bawa bukti ke Bu Rina dulu, minta ditemani.",
+          "to": "b3_adult"
+        },
+        {
+          "label": "Sebarkan semua bukti ke akun menfess sekolah sekarang juga.",
+          "to": "b3_viral"
+        }
+      ]
+    },
+    "b3_alone": {
+      "recap": "Kamu masuk ke Lab Kimia 3 sendirian.",
+      "msgs": [
+        {
+          "f": "scene",
+          "t": "15.41",
+          "s": "Lab Kimia 3"
+        },
+        {
+          "f": "narr",
+          "t": "Lab sepi. Bau tajam yang sama dengan botol di loker menggantung di udara."
+        },
+        {
+          "f": "narr",
+          "t": "Pak Hendra menutup pintu pelan-pelan. Tersenyum."
+        },
+        {
+          "f": "narr",
+          "t": "\"Botol itu milik lab. Kembalikan, dan kita lupakan semuanya.\"",
+          "if": "bottle"
+        },
+        {
+          "f": "narr",
+          "t": "\"Saya tidak tahu apa yang Nayla ceritakan. Tapi anak-anak sering salah paham, kan?\"",
+          "ifnot": "bottle"
+        }
+      ],
+      "next": [
+        {
+          "if": "allyDimas",
+          "to": "b3_alone_saved"
+        },
+        {
+          "to": "b3_bungkam"
+        }
+      ]
+    },
+    "b3_alone_saved": {
+      "recap": "Kak Dimas datang bersama Bu Rina saat kamu merekam pengakuan Pak Hendra.",
+      "msgs": [
+        {
+          "f": "narr",
+          "t": "HP-mu bergetar di saku."
+        },
+        {
+          "f": "them",
+          "t": "Dek, aku di parkiran sama Bu Rina. jangan pancing dia. rekam aja.",
+          "chat": "dimas"
+        },
+        {
+          "f": "narr",
+          "t": "Kamu menekan tombol rekam tanpa melihat layar. Pak Hendra terus bicara: tentang botol, tentang Dimas, tentang \"kecelakaan yang tidak perlu dibesar-besarkan\"."
+        },
+        {
+          "f": "narr",
+          "t": "Pintu terbuka. Bu Rina berdiri di sana. Di belakangnya, Kak Dimas."
+        },
+        {
+          "f": "narr",
+          "t": "\"Pak Hendra,\" kata Bu Rina. \"Ikut saya ke ruang kepala sekolah.\""
+        }
+      ],
+      "next": "b3_terang"
+    },
+    "b3_bungkam": {
+      "mood": "night",
+      "recap": "Sendirian di lab, kamu tidak punya siapa pun untuk dihubungi.",
+      "msgs": [
+        {
+          "f": "narr",
+          "t": "Kamu mengeluarkan botol itu dari tas. Tanganmu gemetar.",
+          "if": "bottle"
+        },
+        {
+          "f": "narr",
+          "t": "\"Anak pintar.\" Dia memasukkannya ke laci dan menguncinya.",
+          "if": "bottle"
+        },
+        {
+          "f": "narr",
+          "t": "\"Pulanglah. Dan sampaikan ke Nayla: tidak ada yang akan percaya.\""
+        },
+        {
+          "f": "scene",
+          "t": "21.03",
+          "s": "Kamar"
+        },
+        {
+          "f": "me",
+          "t": "Nay?",
+          "chat": "nayla"
+        },
+        {
+          "f": "me",
+          "t": "Nay, maaf. aku harusnya nggak sendirian."
+        },
+        {
+          "f": "sys",
+          "t": "Pesan tidak terkirim"
+        },
+        {
+          "f": "sys",
+          "t": "Nomor ini tidak lagi terdaftar.",
+          "status": "tidak terdaftar"
+        }
+      ],
+      "end": {
+        "id": "bungkam",
+        "title": "Bungkam",
+        "text": "Pameran sains minggu depan tetap dibuka oleh Pak Hendra. Tidak ada yang bertanya ke mana Nayla pergi.",
+        "tone": "bad",
+        "img": "/img/akhir/bungkam.svg",
+        "imgAlt": "Loker 117 tertutup rapat dengan gembok, lorong sekolah gelap"
+      }
+    },
+    "b3_adult": {
+      "mood": "warm",
+      "recap": "Kamu membawa bukti ke Bu Rina.",
+      "chat": "rina",
+      "msgs": [
+        {
+          "f": "scene",
+          "t": "15.36",
+          "s": "Ruang wakasek"
+        },
+        {
+          "f": "me",
+          "t": "Bu, saya di depan ruangan Ibu. Saya bawa bukti soal Pak Hendra. Tolong percaya saya kali ini."
+        },
+        {
+          "f": "them",
+          "t": "Kemarin saya langsung bertanya ke Pak Hendra. Itu kesalahan saya.",
+          "if": "reported"
+        },
+        {
+          "f": "them",
+          "t": "Masuk. Tunjukkan semuanya."
+        }
+      ],
+      "next": [
+        {
+          "if": "bottle",
+          "to": "b3_adult_strong"
+        },
+        {
+          "if": "cctv",
+          "to": "b3_adult_strong"
+        },
+        {
+          "to": "b3_adult_weak"
+        }
+      ]
+    },
+    "b3_adult_strong": {
+      "recap": "Bukti yang kamu bawa cukup kuat. Bu Rina menghubungi kepala sekolah dan Dinas Pendidikan.",
+      "msgs": [
+        {
+          "f": "them",
+          "t": "Label etanol… tapi ini jelas bukan etanol.",
+          "if": "bottle"
+        },
+        {
+          "f": "them",
+          "t": "Rekaman ini dari Selasa kemarin. Jam sepuluh malam. Itu bukan jam kerja.",
+          "if": "cctv"
+        },
+        {
+          "f": "them",
+          "t": "Saya telepon kepala sekolah dan Dinas Pendidikan sekarang."
+        },
+        {
+          "f": "them",
+          "t": "Kamu tidak sendirian. Dan kamu tidak perlu masuk ke lab itu."
+        }
+      ],
+      "next": [
+        {
+          "if": "allyDimas",
+          "to": "b3_terang"
+        },
+        {
+          "to": "b3_setengah"
+        }
+      ]
+    },
+    "b3_adult_weak": {
+      "recap": "Tanpa botol atau rekaman, buktimu terlalu lemah.",
+      "msgs": [
+        {
+          "f": "them",
+          "t": "Secarik kertas dan cerita saja belum cukup untuk menuduh seorang guru."
+        },
+        {
+          "f": "them",
+          "t": "Tapi saya percaya kamu tidak mengarang ini."
+        },
+        {
+          "f": "them",
+          "t": "Saya akan minta lab diperiksa pihak luar. Itu yang bisa saya janjikan."
+        }
+      ],
+      "next": "b3_setengah"
+    },
+    "b3_terang": {
+      "mood": "warm",
+      "recap": "Semua terungkap.",
+      "msgs": [
+        {
+          "f": "scene",
+          "t": "Seminggu kemudian",
+          "s": "Senin pagi"
+        },
+        {
+          "f": "them",
+          "t": "Dek. Dinas buka lagi berkas kecelakaanku.",
+          "chat": "dimas"
+        },
+        {
+          "f": "them",
+          "t": "namaku dibersihin. aku boleh ikut ujian kesetaraan tahun ini."
+        },
+        {
+          "f": "them",
+          "t": "makasih udah ngajak aku. aku nggak bakal berani sendirian."
+        },
+        {
+          "f": "them",
+          "t": "aku balik sekolah hari ini.",
+          "chat": "nayla"
+        },
+        {
+          "f": "them",
+          "t": "pak hendra udah dinonaktifkan. labnya disegel buat diperiksa."
+        },
+        {
+          "f": "them",
+          "t": "raka bilang rekaman CCTV-nya yang bikin polisi gerak cepet.",
+          "if": "honestRaka"
+        },
+        {
+          "f": "them",
+          "t": "makasih udah langsung kenal aku malam itu.",
+          "if": "knew"
+        },
+        {
+          "f": "them",
+          "t": "payungmu masih di aku btw. nanti aku balikin.",
+          "if": "knew"
+        },
+        {
+          "f": "them",
+          "t": "makasih udah nggak berhenti nanya.",
+          "ifnot": "knew"
+        },
+        {
+          "f": "them",
+          "t": "ketemu di gerbang depan ya. yang depan."
+        }
+      ],
+      "end": {
+        "id": "terang",
+        "title": "Terang",
+        "text": "Kebenaran butuh lebih dari satu orang berani. Kali ini, cukup banyak yang berani.",
+        "tone": "good",
+        "img": "/img/akhir/terang.svg",
+        "imgAlt": "Lab Kimia 3 terang benderang, pintunya terbuka lebar, pagi hari"
+      }
+    },
+    "b3_setengah": {
+      "mood": "dawn",
+      "recap": "Penyelidikan berjalan, tapi belum ada yang dinyatakan bersalah.",
+      "chat": "nayla",
+      "msgs": [
+        {
+          "f": "scene",
+          "t": "Dua minggu kemudian",
+          "s": "Jumat malam"
+        },
+        {
+          "f": "them",
+          "t": "pak hendra cuma diskors sambil diperiksa."
+        },
+        {
+          "f": "them",
+          "t": "belum ada yang bilang dia salah. tapi labnya udah ditutup."
+        },
+        {
+          "f": "them",
+          "t": "setidaknya nggak ada lagi yang praktikum pakai botol-botol itu."
+        },
+        {
+          "f": "them",
+          "t": "aku pindah sekolah semester depan. mama takut."
+        },
+        {
+          "f": "them",
+          "t": "kak dimas bilang, coba kalau dari awal kita bertiga. mungkin beda.",
+          "ifnot": "allyDimas"
+        },
+        {
+          "f": "them",
+          "t": "tapi aku nggak takut lagi. itu karena kamu."
+        }
+      ],
+      "end": {
+        "id": "setengah",
+        "title": "Setengah Terang",
+        "text": "Tidak semua kebenaran langsung menang. Tapi pintu Lab Kimia 3 kini terkunci dari luar.",
+        "tone": "neutral",
+        "img": "/img/akhir/setengah.svg",
+        "imgAlt": "Pintu lab terkunci dari luar, separuh lorong terang, separuh gelap"
+      }
+    },
+    "b3_viral": {
+      "mood": "danger",
+      "recap": "Kamu menyebarkan semuanya ke akun menfess sekolah.",
+      "msgs": [
+        {
+          "f": "scene",
+          "t": "15.37",
+          "s": "Akun menfess @bisikan.sekolah"
+        },
+        {
+          "f": "narr",
+          "t": "Kamu mengirim semua foto ke akun menfess sekolah. Anonim. Terkirim."
+        },
+        {
+          "f": "narr",
+          "t": "Lima menit: 300 kali dibagikan. Satu jam: akun berita lokal ikut mengunggah."
+        },
+        {
+          "f": "them",
+          "t": "kamu ngapain",
+          "shake": true,
+          "chat": "nayla"
+        },
+        {
+          "f": "them",
+          "t": "foto loker itu ada nama aku di pintunya"
+        },
+        {
+          "f": "them",
+          "t": "semua orang tahu itu aku sekarang. mama ditelepon wartawan."
+        },
+        {
+          "f": "narr",
+          "t": "Malam itu, Pak Hendra dipanggil polisi untuk dimintai keterangan.",
+          "if": "bottle"
+        },
+        {
+          "f": "narr",
+          "t": "Malam itu, Pak Hendra dipanggil polisi untuk dimintai keterangan.",
+          "if": "cctv",
+          "ifnot": "bottle"
+        },
+        {
+          "f": "narr",
+          "t": "Tanpa bukti kuat, unggahan itu dihapus dalam sehari. Pak Hendra melaporkan balik akun itu.",
+          "ifnot": [
+            "bottle",
+            "cctv"
+          ]
+        },
+        {
+          "f": "them",
+          "t": "aku tahu kamu mau bantu."
+        },
+        {
+          "f": "them",
+          "t": "tapi ini bukan cara yang aku minta."
+        },
+        {
+          "f": "sys",
+          "t": "Nayla terakhir dilihat 23.47",
+          "status": "terakhir dilihat 23.47"
+        }
+      ],
+      "end": {
+        "id": "viral",
+        "title": "Viral",
+        "text": "Semua orang tahu. Termasuk hal-hal yang seharusnya tidak perlu mereka tahu.",
+        "tone": "neutral",
+        "img": "/img/akhir/viral.svg",
+        "imgAlt": "Layar HP penuh notifikasi yang terus bertambah"
+      }
+    }
+  }
+}

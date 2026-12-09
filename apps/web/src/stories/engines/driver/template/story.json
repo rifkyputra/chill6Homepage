@@ -1,0 +1,148 @@
+{
+  "id": "contoh-driver",
+  "engine": "driver",
+  "version": 1,
+  "meta": {
+    "title": "Judul Cerita",
+    "lang": "id",
+    "themeColor": "#0c1116",
+    "description": "Satu kalimat untuk SEO dan manifest PWA: siapa kamu malam ini dan apa taruhannya.",
+    "ogDescription": "Kalimat pendek untuk pratinjau tautan.",
+    "card": {
+      "format": "Aplikasi driver · 3 akhir",
+      "cta": "Mulai narik",
+      "accent": "#22c27a",
+      "order": 9,
+      "logline": "Dua kalimat di kartu beranda: target malam ini, lalu apa yang membuatnya tidak sederhana.",
+      "art": { "fare": "Rp 21.000", "route": "Stasiun Kota → Rusun Tambora", "note": "saya bawa kardus besar ya" }
+    }
+  },
+  "ui": {
+    "appName": "Jalanin",
+    "startTime": "23:00",
+    "offerSeconds": 15,
+    "start": {
+      "kicker": "Cerita interaktif · ±5 menit",
+      "titleLines": ["Judul", "Cerita"],
+      "lede": "Kamu driver ojek mobil malam ini. Uang sekolah adikmu {target} jatuh tempo besok pagi.",
+      "how": [
+        ["Terima atau lewati order.", "Order yang kamu lewati, ceritanya ikut hilang."],
+        ["Pilih apa yang kamu katakan.", "Penumpangmu punya urusan sendiri."]
+      ],
+      "tip": "🎧 Lebih terasa dengan suara menyala",
+      "button": "Mulai"
+    },
+    "labels": { "earnings": "Pendapatan", "target": "Target", "passengers": "Penumpang", "rating": "Rating" },
+    "end": {
+      "kicker": "Pagi · akhir",
+      "stats": [{ "key": "earnings" }, { "key": "gap" }, { "key": "passengers" }]
+    }
+  },
+  "driver": { "name": "Rani", "car": "Agya putih · B 1180 TRA" },
+  "group": { "name": "Driver Kota Tua", "members": 31 },
+  "target": 60000,
+  "start": "intro",
+  "nodes": {
+    "intro": {
+      "time": "23:00",
+      "mood": "night",
+      "status": "Offline",
+      "msgs": [
+        { "f": "narr", "t": "Kota Tua sepi. Lampu museum sudah mati." },
+        { "f": "sms", "who": "Ibu", "t": "Ran, uang sekolah Bima besok jam 8 ya. 60 ribu." },
+        { "f": "group", "who": "Pak Rahmat", "t": "Stasiun Kota rame, yang deket merapat" }
+      ],
+      "choices": [{ "label": "Online ▶", "to": "o1" }]
+    },
+    "o1": {
+      "time": "23:04",
+      "status": "Menunggu order",
+      "msgs": [{ "f": "narr", "t": "Ponselmu berbunyi." }],
+      "offer": { "name": "Bu Lastri", "rating": 4.8, "fare": 21000, "km": 4.1, "from": "Stasiun Kota", "to": "Rusun Tambora", "note": "saya bawa kardus besar ya", "accept": "t1", "skip": "o1x" }
+    },
+    "o1x": {
+      "msgs": [{ "f": "narr", "t": "Kamu melewatkannya. Lima belas menit berikutnya sepi." }],
+      "next": "o2"
+    },
+    "t1": {
+      "time": "23:10",
+      "status": "Mengantar · Bu Lastri",
+      "route": { "from": "Stasiun Kota", "to": "Rusun Tambora" },
+      "msgs": [
+        { "f": "say", "who": "Bu Lastri", "t": "Isinya mesin jahit, Mbak. Hari ini terakhir saya di konveksi." }
+      ],
+      "choices": [
+        { "label": "“Kenapa terakhir, Bu?”", "to": "t1a", "set": "lastri" },
+        { "label": "Fokus nyetir", "to": "t1end" }
+      ]
+    },
+    "t1a": {
+      "msgs": [{ "f": "say", "who": "Bu Lastri", "t": "Pabriknya pindah ke Jawa Tengah. Saya mau terima jahitan di rumah aja." }],
+      "next": "t1end"
+    },
+    "t1end": {
+      "status": "Menunggu order",
+      "msgs": [
+        { "f": "pay", "fare": 21000, "tip": 4000, "rating": 5, "note": "makasih udah dengerin mbak", "if": "lastri" },
+        { "f": "pay", "fare": 21000, "rating": 5, "ifnot": "lastri" }
+      ],
+      "next": "o2"
+    },
+    "o2": {
+      "time": "23:40",
+      "status": "Menunggu order",
+      "msgs": [{ "f": "group", "who": "Pak Rahmat", "t": "Ada yang bisa bantu? Ban saya bocor di Pinangsia, nggak bawa dongkrak" }],
+      "choices": [
+        { "label": "Samperin Pak Rahmat", "to": "help", "set": "helped" },
+        { "label": "Tetap nunggu order", "to": "o3" }
+      ]
+    },
+    "help": {
+      "time": "23:55",
+      "msgs": [
+        { "f": "narr", "t": "Dua puluh menit, tangan hitam oli. Pak Rahmat memaksa memberi uang bensin." },
+        { "f": "cash", "amount": 10000, "t": "Uang bensin dari Pak Rahmat" }
+      ],
+      "next": "o3"
+    },
+    "o3": {
+      "time": "00:20",
+      "status": "Menunggu order",
+      "msgs": [{ "f": "narr", "t": "Order terakhir yang masuk malam ini." }],
+      "offer": { "name": "Kevin", "rating": 4.2, "fare": 38000, "km": 9.5, "from": "Glodok", "to": "Pluit", "note": "", "accept": "t3", "skip": "dawn" }
+    },
+    "t3": {
+      "time": "00:25",
+      "status": "Mengantar · Kevin",
+      "route": { "from": "Glodok", "to": "Pluit" },
+      "msgs": [
+        { "f": "say", "who": "Kevin", "t": "Ngebut dikit bisa, Kak?" },
+        { "f": "pay", "fare": 38000, "rating": 4 }
+      ],
+      "next": "dawn"
+    },
+    "dawn": {
+      "time": "05:30",
+      "mood": "dawn",
+      "status": "Offline",
+      "msgs": [{ "f": "narr", "t": "Azan subuh. Kamu menghitung saldo." }],
+      "next": [
+        { "if": "helped", "minCash": 60000, "to": "e_good" },
+        { "minCash": 60000, "to": "e_ok" },
+        { "to": "e_short" }
+      ]
+    },
+    "e_good": {
+      "msgs": [{ "f": "group", "who": "Pak Rahmat", "t": "Makasih semalem Mbak Rani 🙏 kapan2 kopi saya yang traktir" }],
+      "end": { "id": "cukup", "title": "Cukup, dan Tidak Sendiri", "text": "Uang sekolah Bima terbayar. Dan sekarang ada yang menyimpan nomormu di grup.", "tone": "good" }
+    },
+    "e_ok": {
+      "msgs": [{ "f": "narr", "t": "Angkanya pas. Kamu tidur dua jam sebelum mengantar Bima." }],
+      "end": { "id": "pas", "title": "Pas", "text": "Target tercapai. Malam ini tidak meninggalkan apa-apa selain angka.", "tone": "neutral" }
+    },
+    "e_short": {
+      "msgs": [{ "f": "sms", "who": "Ibu", "t": "Nggak apa-apa Ran, nanti Ibu bilang ke sekolah." }],
+      "end": { "id": "kurang", "title": "Kurang Sedikit", "text": "Kurangnya tidak banyak. Rasanya tetap berat waktu Ibu yang harus bilang.", "tone": "bad" }
+    }
+  }
+}

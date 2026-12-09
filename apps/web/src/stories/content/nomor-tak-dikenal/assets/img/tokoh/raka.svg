@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-label="Raka">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#14254a"/><stop offset="1" stop-color="#1e3a6e"/></linearGradient></defs>
+<rect width="120" height="120" fill="url(#bg)"/>
+<path d="M14 120 C16 98 34 88 60 88 C86 88 104 98 106 120 Z" fill="#f3f4f8"/>
+<path d="M50 88 L60 100 L70 88 L66 86 L60 94 L54 86 Z" fill="#e6e8ef"/>
+<path d="M57 90 L63 90 L65 118 L60 120 L55 118 Z" fill="#6f7891"/>
+<circle cx="84" cy="104" r="3.4" fill="#2f5fd0"/><circle cx="84" cy="104" r="1.4" fill="#ffd479"/>
+<rect x="52" y="72" width="16" height="18" fill="#9f6340"/>
+<ellipse cx="60" cy="56" rx="20" ry="23" fill="#c08055"/>
+<ellipse cx="40.5" cy="58" rx="3.5" ry="5" fill="#c08055"/><ellipse cx="79.5" cy="58" rx="3.5" ry="5" fill="#c08055"/>
+<ellipse cx="51" cy="56" rx="2.6" ry="3.1" fill="#1d1410"/><ellipse cx="69" cy="56" rx="2.6" ry="3.1" fill="#1d1410"/><circle cx="52" cy="55" r=".8" fill="#fff"/><circle cx="70" cy="55" r=".8" fill="#fff"/>
+<path d="M46 50 q5 -3 10 -1 M64 49 q5 -2 10 1" stroke="#2a1a12" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+<path d="M60 59 q-2 6 1 7" stroke="#9f6340" stroke-width="1.4" fill="none" stroke-linecap="round"/>
+<path d="M55 73 q5 2 10 0" stroke="#7a3b2e" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+<ellipse cx="48" cy="66" rx="4" ry="2.2" fill="#e07a6a" fill-opacity=".18"/><ellipse cx="72" cy="66" rx="4" ry="2.2" fill="#e07a6a" fill-opacity=".18"/>
+<path d="M39 52 C38 34 48 26 61 26 C74 26 83 34 81 52 C79 44 76 40 72 38 C64 42 52 42 44 38 C41 42 40 46 39 52 Z" fill="#17110e"/>
+<path d="M44 38 C52 33 66 32 74 37 C68 35 58 36 50 40 Z" fill="#2c211b"/>
+</svg>

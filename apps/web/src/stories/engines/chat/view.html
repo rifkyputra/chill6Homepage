@@ -1,0 +1,87 @@
+    <div class="layout">
+      <main class="phone" id="phone" data-mood="night" tabindex="0" aria-label="Cerita chat. Ketuk layar atau tekan Spasi untuk lanjut; tahan layar untuk mempercepat.">
+        <header class="head">
+          <button type="button" class="whoBtn" id="whoBtn" aria-label="Lihat profil tokoh">
+            <span class="av" id="av"></span>
+            <span class="who"><span class="name" id="name"></span><span class="status" id="status">online</span></span>
+          </button>
+          <button type="button" class="ib" id="cluesBtn" aria-label="Petunjuk">🔍<span class="count" id="clueCount"></span></button>
+          <button type="button" class="ib" id="soundBtn" aria-label="Suara" aria-pressed="true">🔊</button>
+          <button type="button" class="ib" id="setBtn" aria-label="Pengaturan baca">Aa</button>
+        </header>
+        <div class="feed" id="feed" role="log" aria-live="polite"></div>
+        <div class="dock">
+          <div class="choices" id="choices" hidden></div>
+          <div class="hint" id="hint">Ketuk untuk lanjut · tahan untuk mempercepat</div>
+        </div>
+        <div class="toast off" id="toast" role="status"></div>
+
+        <div class="lock" id="lock" role="button" tabindex="0" aria-label="Layar kunci. Geser ke atas atau tekan Enter untuk membuka pesan.">
+          <div class="brand"><span id="storyTitle"></span> · <span id="storyChapter"></span></div>
+          <div class="date" id="lockDate"></div>
+          <div class="clock" id="lockTime"></div>
+          <div class="notif"><div class="av"><img id="lockAv" alt="" /></div><div><b id="lockFrom"></b><span class="t">sekarang</span><p id="lockPreview"></p></div></div>
+          <div class="tip">🎧 Paling seru pakai headphone, dengan suara menyala</div>
+          <div class="swipe"><span>Geser ke atas untuk membuka</span><span class="bar"></span></div>
+        </div>
+
+        <div class="cover recap" id="recap" hidden>
+          <div class="recapbox">
+            <p class="rc" id="recapChapter"></p>
+            <h2>Sebelumnya…</h2>
+            <ul id="recapList"></ul>
+            <div class="acts start">
+              <button type="button" class="primary" id="resumeBtn">Lanjutkan</button>
+              <button type="button" class="ghost" id="recapRestart">Mulai dari awal</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="cover" id="cover" hidden>
+          <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+            <div class="grab"></div>
+            <section id="setSec">
+              <h2 id="sheetTitle">Pengaturan baca</h2>
+              <div class="row"><label for="fs">Ukuran teks</label><input type="range" id="fs" min="14" max="22" step="1" /></div>
+              <div class="row"><label for="speed">Kecepatan</label><select id="speed"><option value="1.6">Santai</option><option value="1">Normal</option><option value="0.5">Cepat</option></select></div>
+              <div class="row"><label for="auto">Auto lanjut</label><input type="checkbox" id="auto" /></div>
+              <div class="row"><label for="sound">Suara dan musik latar</label><input type="checkbox" id="sound" /></div>
+              <div class="row"><label for="haptic">Getar (Android)</label><input type="checkbox" id="haptic" /></div>
+              <div class="row col"><span id="setFound"></span><ul class="ends" id="endList"></ul></div>
+              <div class="row install" id="installRow" hidden><span id="installText">Pasang di layar utama untuk dibaca offline</span><button type="button" class="ghost" id="installBtn">Pasang</button></div>
+              <div class="acts"><button type="button" class="ghost" id="restartAllBtn">Mulai dari awal</button><button type="button" class="ghost" id="restartBtn">Ulangi bab</button><button type="button" class="primary" id="closeSet">Selesai</button></div>
+            </section>
+            <section id="profSec" class="profile">
+              <img id="profImg" alt="" />
+              <h2 id="profName"></h2>
+              <p class="role" id="profRole"></p>
+              <h3>Yang kamu tahu</h3>
+              <ul class="facts" id="profFacts"></ul>
+              <div class="acts"><button type="button" class="primary" id="closeProf">Tutup</button></div>
+            </section>
+            <section id="clueSec">
+              <h2>Tokoh</h2>
+              <ul class="cast" id="castList"></ul>
+              <h2>Petunjuk</h2>
+              <ul class="clues" id="clueList"></ul>
+              <div class="acts"><button type="button" class="primary" id="closeClues">Tutup</button></div>
+            </section>
+          </div>
+        </div>
+
+        <div class="lightbox" id="lightbox" hidden role="dialog" aria-label="Foto diperbesar. Ketuk untuk menutup.">
+          <img id="lbImg" alt="" />
+          <p id="lbCap"></p>
+        </div>
+      </main>
+
+      <aside class="side" aria-label="Petunjuk">
+        <h2>Tokoh</h2>
+        <ul class="cast" id="sideCast"></ul>
+        <h2>🔍 Petunjuk</h2>
+        <ul class="clues" id="sideList"></ul>
+        <p class="found" id="sideFound"></p>
+        <ul class="ends" id="sideEnds"></ul>
+        <small>Tips: tahan layar untuk mempercepat, ketuk foto untuk memperbesar.</small>
+      </aside>
+    </div>

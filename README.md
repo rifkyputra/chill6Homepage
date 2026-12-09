@@ -46,6 +46,30 @@ includes both HTML entries; `scripts/pages.mjs` preserves the Lounge entry while
 adding its canonical metadata and sitemap entry. Deployment remains `bun run deploy`
 to the existing `gh-pages` branch. Journal API deployment is separate and unchanged.
 
+## Interactive stories
+
+`/cerita` lists Kembalian, Narik Malam and Nomor Tak Dikenal. Each
+`/cerita/<slug>` mounts its local engine directly inside the React page.
+Shadow DOM isolates the original story styles; there is no iframe, remote story
+server, separate build, or per-story service worker.
+
+- Content, images and asset-generation tools: `apps/web/src/stories/content/<slug>/`.
+- Engines, validators, playable templates and authoring guides:
+  `apps/web/src/stories/engines/{chat,driver,kasir}/`.
+- Route lifecycle cancels timers/animation frames/listeners and closes story audio.
+- `bun run validate:stories` from `apps/web` checks every branch and ending;
+  append an output directory to generate choice paths for each engine's
+  `tests/play.mjs` browser test. `bun run build` validates before building.
+- Story pages, images, and scripts ship through the existing chill6 `gh-pages`
+  deployment and PWA. `scripts/pages.mjs` emits deep-link HTML and sitemap entries.
+
+The import preserves the complete original working tree's story data, assets,
+IDs, versions and save keys, including the previously uncommitted Kembalian and
+52/58/66 BPM audio themes. Browser saves remain origin-local: saves on
+`story.chill6.space` are not transferred to `chill6.space` or erased by this change.
+The old repository is retained only as an archive after the live cutover.
+
+
 
 ## Environment Configuration
 

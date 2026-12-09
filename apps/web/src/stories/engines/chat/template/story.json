@@ -1,0 +1,136 @@
+{
+  "id": "contoh-chat",
+  "engine": "chat",
+  "version": 1,
+  "meta": {
+    "title": "Judul Cerita",
+    "lang": "id",
+    "themeColor": "#0b0d12",
+    "description": "Satu kalimat untuk SEO dan manifest PWA: siapa, di mana, apa taruhannya.",
+    "ogDescription": "Kalimat pendek untuk pratinjau tautan.",
+    "card": {
+      "format": "Chat · 2 bab · 3 akhir",
+      "cta": "Mulai baca",
+      "accent": "#4f6bff",
+      "order": 9,
+      "logline": "Dua kalimat di kartu beranda. Kalimat pertama situasinya, kalimat kedua pertanyaan yang membuat orang mengetuk."
+    }
+  },
+  "ui": {
+    "end": {
+      "kicker": "Tamat",
+      "stats": [
+        { "key": "clues", "label": "Petunjuk" },
+        { "key": "endings", "label": "Akhir" }
+      ]
+    }
+  },
+  "chapters": { "1": "Pesan Pertama", "2": "Jawaban" },
+  "contact": { "unknown": "anon", "revealed": "dimas" },
+  "lock": { "date": "Jumat, 14 Maret", "time": "00:12", "preview": "kamu yang tadi di halte kan?" },
+  "characters": {
+    "anon": {
+      "name": "Nomor tak dikenal",
+      "role": "+62 812-xxxx-0417",
+      "img": "/img/tokoh/anon.svg",
+      "facts": [{ "t": "Tahu kamu pulang naik bus terakhir." }]
+    },
+    "dimas": {
+      "name": "Dimas",
+      "role": "Teman satu shift-mu",
+      "img": "/img/tokoh/dimas.svg",
+      "facts": [
+        { "t": "Kehilangan dompetnya di halte malam ini." },
+        { "t": "Kamu sudah bilang ke dia soal foto itu.", "if": "told" },
+        { "t": "Ada di rekaman CCTV halte.", "clue": "cctv" }
+      ]
+    }
+  },
+  "start": "start",
+  "nodes": {
+    "start": {
+      "chapter": 1,
+      "mood": "night",
+      "recap": "Lewat tengah malam, nomor asing tahu kamu tadi di halte.",
+      "msgs": [
+        { "f": "sys", "t": "Jumat, 00.12" },
+        { "f": "them", "t": "kamu yang tadi di halte kan?" },
+        { "f": "them", "t": "yang pakai jaket abu-abu" }
+      ],
+      "choices": [
+        { "label": "Ini siapa?", "to": "who" },
+        { "label": "Kok kamu tahu?", "to": "how", "set": "wary", "note": "Dia akan ingat nada bicaramu." }
+      ]
+    },
+    "who": {
+      "msgs": [
+        { "f": "them", "t": "nanti kamu tahu sendiri." },
+        { "f": "them", "img": "/img/halte.svg", "alt": "Foto halte bus malam hari, satu dompet cokelat tergeletak di bangku", "caption": "Foto, 23.58", "clue": { "id": "foto", "title": "Foto halte", "detail": "Ada dompet di bangku. Diambil dua menit sebelum bus terakhir." } }
+      ],
+      "next": "mid"
+    },
+    "how": {
+      "msgs": [
+        { "f": "them", "t": "santai. aku cuma mau nanya satu hal." },
+        { "f": "them", "t": "kamu lihat siapa yang ambil dompet di bangku itu?", "del": true, "clue": { "id": "hapus", "title": "Pesan yang dihapus", "detail": "Dia menanyakan dompet, lalu menghapusnya." } }
+      ],
+      "next": "mid"
+    },
+    "mid": {
+      "msgs": [
+        { "f": "them", "t": "aku percaya kamu.", "ifnot": "wary" },
+        { "f": "them", "t": "oke, kamu curiga. wajar.", "if": "wary" },
+        { "f": "them", "t": "ini aku, Dimas. hp-ku hilang bareng dompetnya.", "reveal": true }
+      ],
+      "chapterEnd": { "title": "Akhir Bab 1: Bangku Halte", "text": "Besok pagi kamu satu shift dengan Dimas. Dia belum tahu apa yang kamu lihat." },
+      "next": "c2"
+    },
+    "c2": {
+      "chapter": 2,
+      "mood": "warm",
+      "recap": "Nomor asing itu ternyata Dimas. Dompetnya hilang di halte.",
+      "msgs": [
+        { "f": "scene", "t": "Jumat, 07.40", "s": "Ruang loker minimarket" },
+        { "f": "narr", "t": "Rekaman CCTV halte terbuka di ponsel satpam. Kamu melihat dirimu sendiri di layar." },
+        { "f": "narr", "t": "Dan orang yang mengambil dompet itu.", "clue": { "id": "cctv", "title": "Rekaman CCTV", "detail": "Pengambilnya memakai seragam yang sama dengan kalian." } }
+      ],
+      "choices": [
+        { "label": "Ceritakan semuanya ke Dimas", "to": "tell", "set": "told" },
+        { "label": "Diam dulu, cari tahu sendiri", "to": "quiet" }
+      ]
+    },
+    "tell": {
+      "chat": "dimas",
+      "msgs": [
+        { "f": "me", "t": "Dim, aku lihat siapa yang ambil." },
+        { "f": "them", "t": "SIAPA.", "shake": true }
+      ],
+      "next": "resolve"
+    },
+    "quiet": {
+      "chat": "dimas",
+      "msgs": [{ "f": "them", "t": "kamu kenapa diem aja dari tadi?" }],
+      "next": "resolve"
+    },
+    "resolve": {
+      "msgs": [{ "f": "narr", "t": "Jam istirahat tinggal lima menit." }],
+      "next": [
+        { "if": "told", "ifnot": "wary", "to": "end_good" },
+        { "if": "told", "to": "end_mid" },
+        { "to": "end_bad" }
+      ]
+    },
+    "end_good": {
+      "msgs": [{ "f": "them", "t": "makasih. beneran." }],
+      "end": { "id": "jujur", "title": "Dompet Kembali", "text": "Dompetnya kembali sebelum makan siang, dan tidak ada yang perlu dipecat.", "tone": "good" }
+    },
+    "end_mid": {
+      "msgs": [{ "f": "them", "t": "kenapa baru bilang sekarang?" }],
+      "end": { "id": "terlambat", "title": "Benar, tapi Terlambat", "text": "Dompetnya kembali. Kepercayaannya belum.", "tone": "neutral" }
+    },
+    "end_bad": {
+      "msgs": [{ "f": "sys", "t": "Dimas keluar dari grup Shift Pagi" }],
+      "end": { "id": "diam", "title": "Diam", "text": "Kamu tidak pernah bilang. Dimas tidak pernah tanya lagi.", "tone": "bad" }
+    }
+  }
+}

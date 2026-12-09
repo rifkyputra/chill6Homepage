@@ -1,0 +1,82 @@
+    <div class="layout">
+      <main class="app" id="app" tabindex="0" aria-label="Meja kasir. Ketuk layar atau tekan Spasi untuk lanjut.">
+        <header class="hud">
+          <div class="clockBox"><span class="clock" id="clock"></span><span class="status" id="status"></span></div>
+          <button type="button" class="ib" id="rollBtn" aria-label="Struk malam ini"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 21z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 8h6M9 12h6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+          <button type="button" class="ib" id="soundBtn" aria-label="Suara" aria-pressed="true"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path class="on" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="off" d="M16 9l5 6M21 9l-5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+          <button type="button" class="ib" id="setBtn" aria-label="Pengaturan">Aa</button>
+        </header>
+        <div class="meters">
+          <div class="meter" id="tillBox"><span id="tillLab"></span><b id="till">Rp 0</b></div>
+          <div class="meter"><span id="walletLab"></span><b id="wallet"></b></div>
+          <div class="meter"><span id="queueLab"></span><b class="queue" id="queue" aria-live="polite"></b></div>
+        </div>
+        <section class="counter" id="counter" aria-label="Meja kasir">
+          <div class="cust" id="cust"></div>
+          <div class="items" id="items"></div>
+          <div class="total" id="total" hidden></div>
+          <i class="laser" aria-hidden="true"></i>
+        </section>
+        <div class="feed" id="feed" role="log" aria-live="polite"></div>
+        <div class="dock">
+          <div class="choices" id="choices" hidden></div>
+          <div class="hint" id="hint">Ketuk untuk lanjut · tahan untuk mempercepat</div>
+        </div>
+
+        <div class="cover start" id="start">
+          <div class="startbox">
+            <p class="kicker" id="startKicker"></p>
+            <h1 id="startTitle"></h1>
+            <p class="lede" id="startLede"></p>
+            <ul class="how" id="startHow"></ul>
+            <p class="tip" id="startTip"></p>
+            <div class="acts start">
+              <button type="button" class="primary" id="goBtn"></button>
+              <button type="button" class="ghost" id="resumeBtn" hidden>Lanjutkan</button>
+            </div>
+            <p class="found" id="startFound"></p>
+          </div>
+        </div>
+
+        <div class="cover" id="cover" hidden>
+          <div class="sheet" role="dialog" aria-modal="true">
+            <div class="grab"></div>
+            <section id="rollSec">
+              <h2 id="rollTitle"></h2>
+              <div class="roll" id="rollList"></div>
+              <div class="acts"><button type="button" class="primary" id="closeRoll">Tutup</button></div>
+            </section>
+            <section id="setSec">
+              <h2>Pengaturan</h2>
+              <div class="row"><label for="fs">Ukuran teks</label><input type="range" id="fs" min="14" max="22" step="1" /></div>
+              <div class="row"><label for="autoscan">Pindai otomatis</label><input type="checkbox" id="autoscan" /></div>
+              <div class="row"><label for="auto">Auto lanjut</label><input type="checkbox" id="auto" /></div>
+              <div class="row"><label for="sound">Suara</label><input type="checkbox" id="sound" /></div>
+              <div class="row"><label for="haptic">Getar (Android)</label><input type="checkbox" id="haptic" /></div>
+              <div class="acts"><button type="button" class="ghost" id="restartBtn">Ulangi shift</button><button type="button" class="primary" id="closeSet">Selesai</button></div>
+            </section>
+          </div>
+        </div>
+
+        <div class="cover endc" id="end" hidden>
+          <div class="endbox" id="endbox" role="dialog" aria-labelledby="endTitle">
+            <img class="endimg" id="endImg" alt="" hidden />
+            <p class="kicker" id="endKicker"></p>
+            <h2 id="endTitle"></h2>
+            <p id="endText"></p>
+            <div class="stats" id="endStats"></div>
+            <h3 id="custTitle"></h3>
+            <ul class="pax" id="endCust"></ul>
+            <h3 id="endFound"></h3>
+            <ul class="ends" id="endList"></ul>
+            <div class="acts"><button type="button" class="ghost" id="reviewBtn"></button><button type="button" class="primary" id="againBtn"></button></div>
+          </div>
+        </div>
+      </main>
+
+      <aside class="side" aria-label="Struk malam ini">
+        <h2 id="sideTitle"></h2>
+        <div class="roll" id="sideRoll"></div>
+        <p class="found" id="sideFound"></p>
+      </aside>
+    </div>

@@ -48,6 +48,7 @@ export default defineConfig(({ command, mode }) => {
 				},
 				pwaAssets: { disabled: false, config: true },
 				workbox: {
+					globPatterns: ["**/*.{js,css,html,svg,png,jpg,jpeg,webp,avif,gif,mp3,ogg,m4a,wav,webmanifest}"],
 					// Public shell assets may be offline; private pages/data may not.
 					globIgnores: [
 						"**/jurnal.html",

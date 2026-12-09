@@ -1,7 +1,7 @@
 // After `vite build`: write one static HTML file per route so GitHub Pages answers
 // /topup, /cerita, /games, /ulasan, /lounge and /jurnal with 200 (it serves <route>.html for extensionless paths)
 // instead of the 404.html fallback. Each copy gets its own title, description and canonical URL.
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 
 const SITE = "https://chill6.space";
 const PAGES = {
@@ -55,6 +55,17 @@ const PAGES = {
 		description: "Halaman ini tidak ada di chill6.",
 	},
 };
+
+for (const entry of readdirSync("src/stories/content", { withFileTypes: true })) {
+	if (!entry.isDirectory()) continue;
+	const story = JSON.parse(readFileSync(`src/stories/content/${entry.name}/story.json`, "utf8"));
+	PAGES[`cerita/${entry.name}/index`] = {
+		path: `/cerita/${entry.name}`,
+		title: `${story.meta.title} · chill6`,
+		description: story.meta.description,
+	};
+	mkdirSync(`dist/cerita/${entry.name}`, { recursive: true });
+}
 
 const esc = (s) =>
 	s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");

@@ -1,0 +1,123 @@
+{
+  "id": "contoh-kasir",
+  "engine": "kasir",
+  "version": 1,
+  "meta": {
+    "title": "Judul Cerita",
+    "lang": "id",
+    "themeColor": "#0e1013",
+    "description": "Satu kalimat untuk SEO dan manifest PWA: di balik meja apa kamu malam ini, dan apa taruhannya.",
+    "ogDescription": "Kalimat pendek untuk pratinjau tautan.",
+    "card": {
+      "format": "Meja kasir · 3 akhir",
+      "cta": "Buka shift",
+      "accent": "#ff5b4f",
+      "order": 9,
+      "logline": "Dua kalimat di kartu beranda: siapa kamu, lalu belanjaan siapa yang membuat malam ini berbeda.",
+      "art": { "items": [{ "name": "Obat flu", "price": "12.000" }, { "name": "Termometer", "price": "35.000" }], "total": "Rp 47.000", "short": "Kurang Rp 9.000" }
+    }
+  },
+  "ui": {
+    "storeName": "Apotek Sehat 24",
+    "startTime": "23:00",
+    "start": {
+      "kicker": "Cerita interaktif · ±5 menit",
+      "titleLines": ["Judul", "Cerita"],
+      "lede": "Kamu jaga kasir apotek 24 jam. Di dompetmu {wallet}. Laci dihitung jam enam pagi.",
+      "how": [
+        ["Ketuk barang untuk memindai.", "Belanjaan orang sering bercerita."],
+        ["Uang laci bukan uangmu.", "Kalau laci kurang lebih dari {limit}, gajimu dipotong."]
+      ],
+      "tip": "🎧 Lebih terasa dengan suara menyala",
+      "button": "Buka shift"
+    },
+    "end": { "kicker": "06.00 · akhir", "stats": [{ "key": "till" }, { "key": "wallet" }, { "key": "customers" }] }
+  },
+  "wallet": 30000,
+  "tillLimit": -10000,
+  "start": "intro",
+  "nodes": {
+    "intro": {
+      "time": "23:00",
+      "mood": "night",
+      "msgs": [
+        { "f": "narr", "t": "Apotek sepi. Kulkas vaksin berdengung di belakangmu." },
+        { "f": "think", "t": "Laci kurang lebih dari sepuluh ribu, gajimu dipotong. Bulan ini sudah sekali." }
+      ],
+      "choices": [{ "label": "Mulai shift ▶", "to": "c1" }]
+    },
+    "c1": {
+      "time": "00:40",
+      "customer": "Ibu muda menggendong balita",
+      "queue": 1,
+      "msgs": [
+        { "f": "narr", "t": "Balitanya tidur, pipinya merah. Ibunya masih memakai sandal kamar." },
+        { "f": "scan", "items": [
+          { "name": "Sirup penurun panas", "price": 21000, "kind": "bottle", "color": "#e26d5a" },
+          { "name": "Termometer digital", "price": 35000, "kind": "tube", "color": "#5fb3e6", "note": "Termometer. Berarti di rumahnya belum ada." }
+        ] },
+        { "f": "pay", "given": 47000 },
+        { "f": "say", "who": "Ibu muda", "t": "Kurang ya, Mas? Termometernya nggak jadi deh." }
+      ],
+      "choices": [
+        { "label": "“Kurangnya dari saya, Bu.”", "to": "c1a", "wallet": -9000, "set": "helped" },
+        { "label": "Tekan LUNAS, biar laci yang kurang", "to": "c1a", "till": -9000, "set": "helped" },
+        { "label": "Batalkan termometernya", "to": "c1b" }
+      ]
+    },
+    "c1a": {
+      "msgs": [{ "f": "say", "who": "Ibu muda", "t": "Makasih, Mas. Beneran." }],
+      "next": "c2"
+    },
+    "c1b": {
+      "msgs": [
+        { "f": "void", "name": "Termometer digital", "amount": 35000 },
+        { "f": "pay", "given": 47000 },
+        { "f": "narr", "t": "Dia pergi dengan sirup saja, menghitung kembalian di bawah lampu teras." }
+      ],
+      "next": "c2"
+    },
+    "c2": {
+      "time": "03:10",
+      "customer": "Bapak bermobil",
+      "queue": 0,
+      "msgs": [
+        { "f": "scan", "items": [{ "name": "Minyak angin", "price": 12000, "kind": "bottle", "color": "#3fa45b" }] },
+        { "f": "pay", "given": 50000 },
+        { "f": "say", "who": "Bapak bermobil", "t": "Kembaliannya buat Mas aja." },
+        { "f": "narr", "t": "Mobilnya pergi sebelum kamu sempat menjawab." }
+      ],
+      "choices": [
+        { "label": "Masukkan ke saku", "to": "dawn", "wallet": 38000, "set": "took" },
+        { "label": "Masukkan ke laci", "to": "dawn", "till": 38000 }
+      ]
+    },
+    "dawn": {
+      "time": "06:00",
+      "mood": "dawn",
+      "customer": null,
+      "msgs": [
+        { "f": "say", "who": "Apoteker pagi", "t": "Pagi. Hitung laci dulu." },
+        { "f": "count" },
+        { "f": "say", "who": "Apoteker pagi", "t": "Kurang lagi? Nanti saya laporin.", "maxTill": -10001 }
+      ],
+      "next": [
+        { "if": ["helped", "took"], "to": "e_mid" },
+        { "if": "helped", "to": "e_good" },
+        { "to": "e_quiet" }
+      ]
+    },
+    "e_good": {
+      "msgs": [{ "f": "narr", "t": "Kamu pulang waktu matahari baru setinggi tiang listrik." }],
+      "end": { "id": "termometer", "title": "Termometer", "text": "Di sebuah rumah, ada yang tahu demam anaknya turun jam empat pagi.", "tone": "good" }
+    },
+    "e_mid": {
+      "msgs": [{ "f": "think", "t": "Kebaikan dan kembalian orang lain. Keduanya di sakumu." }],
+      "end": { "id": "saku", "title": "Saku Penuh", "text": "Kamu menolong seseorang dan dibayar orang lain. Rasanya impas, kecuali tidak.", "tone": "neutral" }
+    },
+    "e_quiet": {
+      "msgs": [{ "f": "narr", "t": "Shift pagi datang. Kamu pulang." }],
+      "end": { "id": "sepi", "title": "Shift Sepi", "text": "Lacimu rapi. Kamu tidak tahu apakah demamnya turun.", "tone": "bad" }
+    }
+  }
+}

@@ -201,8 +201,6 @@ export const AVAILABILITY_LABEL: Record<Availability, string> = {
 	"coming-soon": "Segera",
 };
 
-export const STORIES_URL = "https://story.chill6.space/";
-
 export const STORIES = [
 	{ slug: "kembalian", title: "Kembalian", meta: "Meja kasir · 5 akhir" },
 	{

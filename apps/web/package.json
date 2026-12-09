@@ -6,7 +6,7 @@
 	"scripts": {
 		"dev": "vite --port=3001",
 		"dev:env": "cp .env.dev .env && vite --port=3001",
-		"build": "vite build && node scripts/pages.mjs",
+		"build": "node scripts/validate-stories.mjs && vite build && node scripts/pages.mjs",
 		"build:dev": "cp .env.dev .env && vite build",
 		"build:staging": "cp .env.staging .env && vite build",
 		"build:production": "cp .env.production .env && vite build",
@@ -16,6 +16,7 @@
 		"serve:production": "npm run build:production && vite preview",
 		"start": "vite",
 		"check-types": "tsc --noEmit",
+		"validate:stories": "node scripts/validate-stories.mjs",
 		"generate-pwa-assets": "pwa-assets-generator",
 		"tauri": "tauri",
 		"desktop:dev": "tauri dev",

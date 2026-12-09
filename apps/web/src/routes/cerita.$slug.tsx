@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { StoryFrame } from "@/components/story-frame";
+import { StoryPlayer } from "@/components/story-player";
 import { STORIES } from "@/lib/catalog";
 
 export const Route = createFileRoute("/cerita/$slug")({
@@ -12,5 +12,5 @@ export const Route = createFileRoute("/cerita/$slug")({
 
 function StorySlug() {
 	const { slug } = Route.useParams();
-	return <StoryFrame slug={slug} />;
+	return <StoryPlayer key={slug} slug={slug} />;
 }
