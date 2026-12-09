@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lounge · chill6</title>
+    <meta name="description" content="Jelajahi pulau 3D, sesuaikan karakter dan suasananya, lalu klik karakter untuk membuka jurnal pribadimu." />
+    <meta property="og:title" content="Lounge · chill6" />
+    <meta property="og:description" content="Jelajahi pulau 3D, sesuaikan karakter dan suasananya, lalu klik karakter untuk membuka jurnal pribadimu." />
+    <meta property="og:type" content="website" />
+    <link rel="canonical" href="https://chill6.space/lounge" />
+    <meta property="og:url" content="https://chill6.space/lounge" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ffe139'/%3E%3Ctext x='9' y='24' font-family='sans-serif' font-weight='bold' font-size='24'%3Ec%3C/text%3E%3C/svg%3E">
+  <script type="module" crossorigin src="/assets/lounge-AndxEllK.js"></script>
+  <link rel="modulepreload" crossorigin href="/assets/modulepreload-polyfill-B5Qt9EMX.js">
+  <link rel="stylesheet" crossorigin href="/assets/lounge-wI6jAPHn.css">
+<link rel="manifest" href="/manifest.webmanifest"><script id="vite-plugin-pwa:register-sw" src="/registerSW.js"></script>
+<meta name="theme-color" content="#141212">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" href="/logo.svg" sizes="any" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon-180x180.png"></head>
+<body>
+<svg style="display:none" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
+<symbol id="i-gear" viewBox="0 0 24 24"><path d="m9 3-.6 2.2-1.8 1L4.4 6 2 10l1.6 1.6v2L2 15.2l2.4 4 2.2-.2 1.8 1L9 22h5l.6-2.2 1.8-1 2.2.2 2.4-4-1.6-1.6v-2L21 10l-2.4-4-2.2.2-1.8-1L14 3Z"/><circle cx="11.5" cy="12.5" r="3.5"/></symbol>
+<symbol id="i-leaf" viewBox="0 0 24 24"><path d="M20 4c-12-2-18 7-11 12 6 5 12-3 11-12Z M4 21 16 9"/></symbol>
+<symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1 1M18 18l1 1M5 19l1-1M18 6l1-1"/></symbol>
+<symbol id="i-dusk" viewBox="0 0 24 24"><path d="M3 16h18M4 20h16M7 16a5 5 0 0 1 10 0M12 3v4M4 9l2 2M20 9l-2 2"/></symbol>
+<symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+<symbol id="i-turn" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1 9M4 4v6h6"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+<symbol id="i-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7M5 9v12h14V9M10 21v-7h4v7"/></symbol>
+<symbol id="i-save" viewBox="0 0 24 24"><path d="M12 3v12m-4-4 4 4 4-4M4 16v5h16v-5"/></symbol>
+<symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4m-4 4 4-4 4 4M4 16v5h16v-5"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+<symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
+</defs></svg>
+<main id="lounge" aria-label="Lounge Chill6">
+<div id="scene" tabindex="0" role="group" aria-label="Pulau 3D. Klik atau tap tanah, WASD, atau tombol panah untuk berjalan. Geser untuk memutar kamera. Klik karakter untuk membuka Journal."><div id="scene-status" role="status"><span class="spinner"></span>Menyiapkan pulau…</div></div>
+<header class="game-top">
+<a href="/" class="wordmark" aria-label="Beranda Chill6">chill6<span>.</span></a>
+<nav aria-label="Menu utama"><a href="/topup">Top-up</a><a href="/cerita">Cerita</a><a href="/games">Games</a><a href="/ulasan">Ulasan</a><a href="#lounge" aria-current="page">Lounge<span class="dot"></span></a></nav>
+</header>
+<div class="world-info"><svg><use href="#i-leaf"/></svg><span id="world-name">Taman senja</span><span class="info-divider"></span><span class="private-label">Personal island</span></div>
+<button id="open-settings" class="gear-button" aria-label="Buka pengaturan pulau" aria-haspopup="dialog"><svg><use href="#i-gear"/></svg><span>Pengaturan</span></button>
+<a id="character-link" href="/jurnal" aria-label="Buka Journal lewat karakter" draggable="false"><span>Journal</span></a>
+<div id="character-name" aria-hidden="true"><span class="dot"></span>Kamu<small>Klik untuk Journal</small></div>
+<div id="walk-target" aria-hidden="true" hidden></div>
+<div class="game-bottom">
+<div class="help-text"><span class="hint-point"></span>Klik / tap tanah untuk jalan · karakter untuk Journal</div>
+<div class="camera-tools" role="group" aria-label="Kontrol kamera"><button id="turn" aria-label="Putar pulau"><svg><use href="#i-turn"/></svg></button><span class="tool-divider"></span><button id="zoom-out" aria-label="Perkecil pulau"><svg><use href="#i-minus"/></svg></button><span class="zoom-value" id="zoom-value">100%</span><button id="zoom-in" aria-label="Perbesar pulau"><svg><use href="#i-plus"/></svg></button><span class="tool-divider"></span><button id="home-view" aria-label="Kembalikan sudut kamera"><svg><use href="#i-home"/></svg></button><button id="fullscreen" aria-label="Layar penuh"><svg><use href="#i-expand"/></svg></button></div>
+<p class="gesture">WASD / panah untuk jalan · geser untuk memutar · scroll untuk zoom</p>
+</div>
+<div class="corner-note">Konfigurasi tersimpan di browser ini</div>
+<div id="notice" role="status" aria-live="polite" hidden></div>
+</main>
+<dialog id="settings" aria-labelledby="settings-title">
+<div class="settings-top"><div><span class="eyebrow">Lounge settings</span><h1 id="settings-title">Atur pulaumu.</h1></div><button id="close-settings" class="icon-button" aria-label="Tutup pengaturan"><svg><use href="#i-x"/></svg></button></div>
+<div role="tablist" aria-label="Kategori pengaturan" class="tabs"><button id="tab-island" role="tab" aria-selected="true" aria-controls="panel-island" tabindex="0">Pulau</button><button id="tab-avatar" role="tab" aria-selected="false" aria-controls="panel-avatar" tabindex="-1">Karakter</button><button id="tab-json" role="tab" aria-selected="false" aria-controls="panel-json" tabindex="-1">Data JSON</button></div>
+<div class="settings-content">
+<section id="panel-island" role="tabpanel" aria-labelledby="tab-island">
+<p class="control-label">Suasana</p><div class="time-options" role="group" aria-label="Suasana pulau"><button data-time="day" aria-pressed="false"><svg><use href="#i-sun"/></svg>Siang</button><button data-time="dusk" aria-pressed="true"><svg><use href="#i-dusk"/></svg>Senja</button><button data-time="night" aria-pressed="false"><svg><use href="#i-moon"/></svg>Malam</button></div>
+<p class="control-label">Warna taman</p><div class="choice-row" role="group" aria-label="Warna taman"><button data-biome="moss" aria-pressed="true"><i style="--chip:#a4bf84"></i>Lumut<svg><use href="#i-check"/></svg></button><button data-biome="bloom" aria-pressed="false"><i style="--chip:#e7b6c2"></i>Sakura<svg><use href="#i-check"/></svg></button></div>
+<div class="switch-row"><label for="cabin">Kabin</label><input id="cabin" type="checkbox" role="switch" checked></div>
+<div class="switch-row"><label for="water">Kolam & air terjun</label><input id="water" type="checkbox" role="switch" checked></div>
+<div class="switch-row"><label for="flowers">Taman bunga</label><input id="flowers" type="checkbox" role="switch" checked></div>
+<div class="switch-row"><label for="lights">Lampu taman</label><input id="lights" type="checkbox" role="switch" checked></div>
+<div class="switch-row"><label for="motion">Gerakan suasana</label><input id="motion" type="checkbox" role="switch" checked></div>
+</section>
+<section id="panel-avatar" role="tabpanel" aria-labelledby="tab-avatar" hidden>
+<p class="control-label">Gender karakter</p><div class="choice-row genders" role="group" aria-label="Gender karakter"><button data-gender="male" aria-pressed="true">Laki-laki<svg><use href="#i-check"/></svg></button><button data-gender="female" aria-pressed="false">Perempuan<svg><use href="#i-check"/></svg></button></div>
+<p class="control-label">Warna outfit</p><div class="swatches" role="group" aria-label="Warna outfit"><button data-outfit="#e7b658" style="--swatch:#e7b658" aria-label="Outfit madu" aria-pressed="true"></button><button data-outfit="#779a87" style="--swatch:#779a87" aria-label="Outfit sage" aria-pressed="false"></button><button data-outfit="#ce858d" style="--swatch:#ce858d" aria-label="Outfit rose" aria-pressed="false"></button><button data-outfit="#7f9ec7" style="--swatch:#7f9ec7" aria-label="Outfit biru" aria-pressed="false"></button></div>
+<p class="control-label">Warna kulit</p><div class="swatches" role="group" aria-label="Warna kulit"><button data-skin="#e6b78b" style="--swatch:#e6b78b" aria-label="Kulit terang" aria-pressed="true"></button><button data-skin="#bf875f" style="--swatch:#bf875f" aria-label="Kulit medium" aria-pressed="false"></button><button data-skin="#885b43" style="--swatch:#885b43" aria-label="Kulit gelap" aria-pressed="false"></button></div>
+<div class="switch-row"><label for="hat">Pakai topi</label><input id="hat" type="checkbox" role="switch" checked></div><p class="settings-note">Gender, outfit, dan warna kulit disimpan bersama konfigurasi pulau. Klik karakter di pulau untuk membuka Jurnal Chill6 yang sudah ada.</p>
+</section>
+<section id="panel-json" role="tabpanel" aria-labelledby="tab-json" hidden>
+<p class="json-title">Satu file, seluruh pulau.</p><p class="settings-note">Scene 3D, geometri, material, posisi objek, pencahayaan, karakter, dekorasi, dan kamera tersimpan dalam JSON. Posisi terakhir karakter dan pengaturan geraknya ikut tersimpan. Tidak memuat tulisan Journal atau data login.</p>
+<div class="file-card"><span class="file-symbol">{ }</span><div>lounge.config.json<small id="config-size">Memuat konfigurasi…</small></div></div>
+<button id="export-json" class="primary"><svg><use href="#i-save"/></svg>Unduh konfigurasi JSON</button>
+<button id="import-json" class="secondary"><svg><use href="#i-upload"/></svg>Muat file JSON</button><input id="json-file" type="file" accept=".json,application/json" hidden>
+<p id="import-result" class="settings-note" role="status" aria-live="polite">Perubahan otomatis disimpan sebagai JSON di browser ini. Belum tersinkron ke akun/server.</p>
+</section>
+</div>
+<div class="settings-footer"><span id="save-state" role="status" aria-live="polite">JSON tersimpan di browser</span><button id="reset">Reset pulau</button></div>
+</dialog>
+</body>
+</html>
