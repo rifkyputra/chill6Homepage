@@ -49,6 +49,13 @@ settings live in `lounge.assets.json` beside it. Run `bun run build:lounge` from
 The map contours and 3D terrain use the same grid triangles; labels read the source heights.
 Do not hand-edit generated defaults: edit the source JSON and regenerate.
 
+Environmental parameters are under `effects` in `lounge.assets.json`: directional
+spring-damped wind, gravity-derived water travel times, and atmospheric haze.
+The generator stores motion anchors and water flow coordinates in the scene JSON;
+`wind.js` and `water.js` animate them without baking transient poses into exports.
+“Gerakan alam” pauses the environment, and system reduced-motion disables it.
+Older saves keep their scene until explicitly upgraded, including pre-effects version-2 JSON.
+
 Configuration and the last avatar position are saved only in the current browser
 (`chill6-lounge-config-v2`); there is no account synchronization. The default scene
 and movement parameters live in `src/lounge/lounge.config.json`.
@@ -56,7 +63,8 @@ Existing saved/imported islands are never overwritten automatically. Settings �
 “Gunakan layout terbaru” applies the new layout and camera while preserving avatar,
 atmosphere, and decoration preferences; it resets the avatar to the new starting point.
 
-Run `bun run build` and `bun run check-types` from the repository root. The build
+Run `bun test` from `apps/web` for the web suite, including wind stability and water
+transport checks. Run `bun run build` and `bun run check-types` from the repository root. The build
 includes both HTML entries; `scripts/pages.mjs` preserves the Lounge entry while
 adding its canonical metadata and sitemap entry. Deployment remains `bun run deploy`
 to the existing `gh-pages` branch. Journal API deployment is separate and unchanged.

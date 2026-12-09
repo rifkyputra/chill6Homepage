@@ -1,15 +1,19 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import * as THREE from "three";
+import { flowTravelTime } from "../src/lounge/water.js";
 
 const root = new URL("../src/lounge/", import.meta.url);
 const map = JSON.parse(readFileSync(new URL("island-map.json", root), "utf8"));
 const assets = JSON.parse(readFileSync(new URL("lounge.assets.json", root), "utf8"));
 const { grid, outline, water, layout } = map;
+const { wind, water: waterMotion, atmosphere: air } = assets.effects;
 const prefabs = new THREE.ObjectLoader().parse(assets.scene);
 const materials = new Map(assets.scene.materials.map(data => [data.name, new THREE.MaterialLoader().parse(data)]));
 const scene = new THREE.Scene();
 scene.userData.layout = map.layoutId;
+scene.userData.environment = assets.environmentId;
+scene.fog = new THREE.Fog(assets.themes.time[assets.settings.time].haze, air.fogNear, air.fogFar);
 const island = new THREE.Group(); island.name = "island"; scene.add(island);
 const group = (name, parent = island) => { const result = new THREE.Group(); result.name = name; parent.add(result); return result; };
 const terrain = group("terrain-grass");
@@ -91,30 +95,75 @@ place("avatar", layout.avatar);
 place("swing", layout.swing);
 place("bridge", layout.bridge);
 for (const bench of layout.benches) place("bench", bench);
-for (const [x, z, scale] of layout.trees) place("tree", { at: [x, z], scale }, trees);
-layout.shrubs.forEach((at, i) => { const shrub = place("shrub", { at, offset: .18, scale: [.48, .36, .42] }, shrubs); shrub.material = materials.get(i % 3 === 0 ? "grass-light" : i % 3 === 1 ? "grass-dark" : "leaf"); });
+for (const [x, z, scale] of layout.trees) {
+  const tree = place("tree", { at: [x, z], scale }, trees);
+  const canopy = group("canopy", tree);
+  canopy.position.y = wind.canopyPivot;
+  canopy.userData.wind = { kind: "canopy", amplitude: wind.canopyAngle, phase: x + z };
+  // Leave the main trunk and its collision footprint anchored.
+  for (const branch of [...tree.children].slice(1, -1)) {
+    branch.position.y -= wind.canopyPivot;
+    canopy.add(branch);
+  }
+}
+layout.shrubs.forEach((at, i) => {
+  const shrub = place("shrub", { at, offset: .18, scale: [.48, .36, .42] }, shrubs);
+  shrub.material = materials.get(i % 3 === 0 ? "grass-light" : i % 3 === 1 ? "grass-dark" : "leaf");
+  shrub.userData.wind = { kind: "shrub", amplitude: wind.shrubAngle, phase: i };
+});
 layout.rocks.forEach((at, i) => place("rock", { at, offset: .12, scale: [.36 + i % 3 * .12, .28, .32], yaw: i * .7 }, rocks));
 for (const at of layout.lamps) place("garden-lamp", { at, scale: .85 }, lights);
 for (const [x, z] of layout.flowers) for (let i = 0; i < 6; i++) {
   const angle = i * 2.4, radius = .18 + i * .04;
-  place("flower", { at: [x + Math.cos(angle) * radius, z + Math.sin(angle) * radius], scale: .8 + (i % 3) * .12 }, flowers);
+  const flower = place("flower", { at: [x + Math.cos(angle) * radius, z + Math.sin(angle) * radius], scale: .8 + (i % 3) * .12 }, flowers);
+  flower.userData.wind = { kind: "flower", amplitude: wind.flowerAngle, phase: angle };
 }
 function ribbon(points, width, material, name, parent, ground = false) {
-  const positions = [];
-  const samples = [];
+  const positions = [], coordinates = [], samples = [];
+  let elapsed = 0, head = 0;
   for (let i = 1; i < points.length; i++) {
-    const a = points[i - 1], b = points[i], dx = b[0] - a[0], dz = b[1] - a[1], length = Math.hypot(dx, dz), steps = Math.ceil(length / .13);
-    for (let j = 0; j < steps; j++) { const t = j / steps; samples.push({ x: a[0] + dx * t, z: a[1] + dz * t, y: a[2] + (b[2] - a[2]) * t, nx: -dz / length, nz: dx / length }); }
+    const a = points[i - 1], b = points[i], dx = b[0] - a[0], dz = b[1] - a[1];
+    const length = Math.hypot(dx, dz), distance = Math.hypot(length, b[2] - a[2]);
+    const steps = Math.ceil(length / .13), drop = Math.max(0, a[2] - b[2]);
+    const speed = Math.sqrt(waterMotion.speed ** 2 + 2 * waterMotion.gravity * head);
+    for (let j = 0; j < steps; j++) {
+      const t = j / steps;
+      samples.push({ x: a[0] + dx * t, z: a[1] + dz * t, y: a[2] + (b[2] - a[2]) * t,
+        nx: -dz / length, nz: dx / length,
+        time: ground ? 0 : elapsed + flowTravelTime(distance * t, drop * t, speed, waterMotion.gravity) });
+    }
+    if (!ground) elapsed += flowTravelTime(distance, drop, speed, waterMotion.gravity);
+    head += drop;
   }
-  const last = points.at(-1), normal = samples.at(-1); samples.push({ x: last[0], z: last[1], y: last[2], nx: normal.nx, nz: normal.nz });
-  const sides = samples.map(p => [-1, 1].map(sign => { const x = p.x + p.nx * width / 2 * sign, z = p.z + p.nz * width / 2 * sign; return [x, ground ? height(x, z) + .035 : p.y, z]; }));
-  for (let i = 1; i < sides.length; i++) { triangle(positions, sides[i - 1][0], sides[i - 1][1], sides[i][0]); triangle(positions, sides[i - 1][1], sides[i][1], sides[i][0]); }
-  return mesh(positions, material, name, parent);
+  const last = points.at(-1), normal = samples.at(-1);
+  samples.push({ x: last[0], z: last[1], y: last[2], nx: normal.nx, nz: normal.nz, time: elapsed });
+  const sides = samples.map(p => [-1, 1].map(sign => {
+    const x = p.x + p.nx * width / 2 * sign, z = p.z + p.nz * width / 2 * sign;
+    return [x, ground ? height(x, z) + .035 : p.y, z];
+  }));
+  for (let i = 1; i < sides.length; i++) {
+    triangle(positions, sides[i - 1][0], sides[i - 1][1], sides[i][0]);
+    triangle(positions, sides[i - 1][1], sides[i][1], sides[i][0]);
+    if (!ground) {
+      const a = samples[i - 1].time, b = samples[i].time;
+      triangle(coordinates, [a, -1, 1], [a, 1, 1], [b, -1, 1]);
+      triangle(coordinates, [a, 1, 1], [b, 1, 1], [b, -1, 1]);
+    }
+  }
+  const result = mesh(positions, material, name, parent);
+  if (!ground) {
+    result.geometry.setAttribute("flowCoord", new THREE.Float32BufferAttribute(coordinates, 3));
+    result.castShadow = false;
+  }
+  return result;
 }
 for (const path of layout.paths) ribbon(path.points.map(([x, z]) => [x, z, height(x, z)]), path.width, "path", path.id, paths, true);
+let outletTime = 0;
 for (const stream of water.streams) {
   for (let i = 1; i < stream.points.length; i++) if (stream.points[i][2] > stream.points[i - 1][2]) throw new Error(`${stream.id}: water must flow downhill`);
-  ribbon(stream.points, stream.width, "water", "stream", waters);
+  const streamMesh = ribbon(stream.points, stream.width, "water", "stream", waters);
+  const times = streamMesh.geometry.getAttribute("flowCoord");
+  outletTime = times.getX(times.count - 1);
 }
 function pool(spec) {
   const vertices = [];
@@ -122,19 +171,51 @@ function pool(spec) {
   for (let i = 0; i < 40; i++) { const a = i / 40 * Math.PI * 2, ripple = 1 + Math.sin(a * 3) * .055; ring.push([spec.center[0] + Math.cos(a) * spec.radius[0] * ripple, spec.level, spec.center[1] + Math.sin(a) * spec.radius[1] * ripple]); }
   const center = [spec.center[0], spec.level, spec.center[1]];
   for (let i = 0; i < ring.length; i++) triangle(vertices, center, ring[(i + 1) % ring.length], ring[i]);
-  mesh(vertices, "water", "pond-surface", waters);
+  const surface = mesh(vertices, "water", "pond-surface", waters);
+  const coordinates = [];
+  for (let i = 0; i < vertices.length; i += 3) coordinates.push(vertices[i] - spec.center[0], vertices[i + 2] - spec.center[1], 0);
+  surface.geometry.setAttribute("flowCoord", new THREE.Float32BufferAttribute(coordinates, 3));
+  surface.castShadow = false;
   for (let i = 0; i < ring.length; i += 4) { const p = ring[i]; place("rock", { at: [p[0], p[2]], offset: .12, scale: [.2, .15, .18], yaw: i }, waters); }
 }
 pool(water.spring); pool(water.pond);
 const outlet = water.streams.at(-1).points.at(-1), width = water.streams.at(-1).width;
-const fall = new THREE.Mesh(new THREE.BoxGeometry(width, outlet[2] + 1.65, .065), materials.get("flow"));
+const fallHeight = outlet[2] + 1.65;
+const fallBox = new THREE.BoxGeometry(width, fallHeight, .065, 1, 32, 1);
+const fallGeometry = new THREE.BufferGeometry().copy(fallBox);
+fallBox.dispose();
+const fall = new THREE.Mesh(fallGeometry, materials.get("flow"));
+const fallPositions = fall.geometry.getAttribute("position"), fallCoordinates = [];
+const exitSpeed = Math.sqrt(waterMotion.speed ** 2 + 2 * waterMotion.gravity * (water.streams.at(-1).points[0][2] - outlet[2]));
+for (let i = 0; i < fallPositions.count; i++) {
+  const drop = Math.max(0, fallHeight / 2 - fallPositions.getY(i));
+  fallCoordinates.push(outletTime + flowTravelTime(drop, drop, exitSpeed, waterMotion.gravity), fallPositions.getX(i) * 2 / width, 2);
+}
+fall.geometry.setAttribute("flowCoord", new THREE.Float32BufferAttribute(fallCoordinates, 3));
 fall.name = "waterfall"; fall.position.set(outlet[0], (outlet[2] - 1.65) / 2, outlet[1] + .04); waters.add(fall);
 const foamGeometry = new THREE.IcosahedronGeometry(.15, 1);
-for (let i = 0; i < 7; i++) { const foam = new THREE.Mesh(foamGeometry, materials.get("foam")); foam.position.set(outlet[0] + (i - 3) * .13, -1.6, outlet[1] + .12); foam.scale.set(1.1, .45, .8); waters.add(foam); }
+for (let i = 0; i < 7; i++) {
+  const foam = new THREE.Mesh(foamGeometry, materials.get("foam"));
+  foam.position.set(outlet[0] + (i - 3) * .13, -1.6, outlet[1] + .12);
+  foam.scale.set(1.1, .45, .8); foam.userData = { motion: "mist", phase: i }; waters.add(foam);
+}
 const atmosphere = group("atmosphere", scene), fireflies = group("fireflies", atmosphere);
-for (const [x, z, scale] of [[-11, -4, 1.3], [10, 4, 1.4], [-9, 6, 1]]) { const cloud = place("cloud", { at: [x, z], scale }, atmosphere); cloud.position.y = -1.8; }
-const glowGeometry = new THREE.IcosahedronGeometry(.027, 0);
-for (let i = 0; i < 20; i++) { const glow = new THREE.Mesh(glowGeometry, materials.get("firefly")), x = Math.sin(i * 2.4) * 7, z = Math.cos(i * 1.7) * 4; glow.position.set(x, height(x, z) + .45, z); glow.userData = { motion: "firefly", phase: i }; fireflies.add(glow); }
+for (const [x, y, z, scale] of air.clouds) {
+  const cloud = place("cloud", { at: [x, z], scale }, atmosphere);
+  cloud.position.y = y;
+  cloud.userData.wind = { kind: "cloud", amplitude: wind.cloudDistance, phase: x + z };
+  cloud.traverse(part => { part.castShadow = false; part.receiveShadow = false; });
+}
+const glowGeometry = new THREE.IcosahedronGeometry(air.moteRadius, 0);
+const haloGeometry = new THREE.IcosahedronGeometry(air.moteHalo, 1);
+for (let i = 0; i < 20; i++) {
+  const glow = new THREE.Mesh(glowGeometry, materials.get("firefly"));
+  const x = Math.sin(i * 2.4) * 7, z = Math.cos(i * 1.7) * 4;
+  glow.position.set(x, height(x, z) + .45, z);
+  glow.userData = { motion: "firefly", phase: i, wind: { kind: "cloud", amplitude: .3, phase: i } };
+  glow.add(new THREE.Mesh(haloGeometry, materials.get("mote-halo")));
+  fireflies.add(glow);
+}
 const lighting = new THREE.ObjectLoader().parse({ object: { uuid: "lighting", type: "Scene", children: assets.lighting } });
 for (const light of [...lighting.children]) { if (light.shadow?.camera) { light.shadow.camera.left = -15; light.shadow.camera.right = 15; light.shadow.camera.top = 15; light.shadow.camera.bottom = -15; } scene.add(light); }
 // Stable IDs keep generated JSON reproducible; cloned prefabs still get distinct object IDs.
@@ -147,7 +228,7 @@ scene.traverse(object => {
   if (object.material && !seenMaterials.has(object.material)) { object.material.uuid = stableId(`material-${object.material.name}`); seenMaterials.add(object.material); }
 });
 scene.updateMatrixWorld(true);
-const config = { format: "chill6.lounge", version: 2, renderer: assets.renderer, camera: assets.camera, movement: assets.movement, settings: assets.settings, themes: assets.themes, scene: scene.toJSON() };
+const config = { format: "chill6.lounge", version: 2, renderer: assets.renderer, camera: assets.camera, movement: assets.movement, effects: assets.effects, settings: assets.settings, themes: assets.themes, scene: scene.toJSON() };
 writeFileSync(new URL("lounge.config.json", root), `${JSON.stringify(config)}\n`);
 
 const sx = x => 525 + x * 43, sz = z => 405 + z * 43;

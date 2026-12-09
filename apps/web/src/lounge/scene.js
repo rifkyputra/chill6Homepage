@@ -1,6 +1,8 @@
 import '@fontsource-variable/geist';
 import * as THREE from 'three';
 import {AvatarWalker} from './walking.js';
+import {WindMotion} from './wind.js';
+import {WaterMotion} from './water.js';
 
 const $ = selector => document.querySelector(selector);
 const all = selector => [...document.querySelectorAll(selector)];
@@ -15,6 +17,7 @@ const requiredObjects = ['island','terrain-grass','avatar','hat','body-male','bo
 const requiredMaterials = ['grass','grass-light','grass-dark','leaf','leaf-light','leaf-dark','outfit','skin','glow'];
 let config, defaults, scene, walker, objects = {}, materials = new Map(), animated = [], pickables = [];
 let needsRender = true, noticeTimer, wheelTimer;
+let windMotion, waterMotion, motionTime = 0;
 
 function notice(message) {
   clearTimeout(noticeTimer);
@@ -36,9 +39,16 @@ function validateConfig(value) {
   if(!['male','female'].includes(settings.avatar?.gender) || !hex(settings.avatar.outfit) || !hex(settings.avatar.skin) || typeof settings.avatar.hat !== 'boolean') fail('Konfigurasi karakter tidak valid.');
   if(!['cabin','water','flowers','lights'].every(k=>typeof settings.decor?.[k] === 'boolean')) fail('Konfigurasi dekorasi tidak lengkap.');
   if(value.movement && !Object.entries({speed:[.2,6],radius:[.15,.6],gridSize:[.15,.5],maxStep:[.1,.6],floorOffset:[0,.1],stride:[.5,3],turnSpeed:[2,30],gaitAmplitude:[0,.8],bob:[0,.1]}).every(([key,[min,max]])=>number(value.movement[key],min,max))) fail('Konfigurasi gerakan tidak valid.');
+  if(value.effects) {
+    const {wind,water,atmosphere} = value.effects;
+    if(!wind || !Array.isArray(wind.direction) || wind.direction.length !== 2 || !wind.direction.every(n=>number(n,-10,10)) || !Object.entries({strength:[0,4],gust:[0,1],frequency:[0,8],stiffness:[.1,100],damping:[0,50]}).every(([key,[min,max]])=>number(wind[key],min,max))) fail('Konfigurasi angin tidak valid.');
+    if(!water || !hex(water.foam) || !Object.entries({speed:[.05,6],gravity:[0,20],frequency:[.1,8],rippleScale:[1,30],contrast:[0,1]}).every(([key,[min,max]])=>number(water[key],min,max))) fail('Konfigurasi arus air tidak valid.');
+    if(!atmosphere || !number(atmosphere.fogNear,0,100) || !number(atmosphere.fogFar,1,200) || atmosphere.fogFar <= atmosphere.fogNear) fail('Konfigurasi kabut tidak valid.');
+  }
   for(const key of ['day','dusk','night']) {
     const theme = value.themes?.time?.[key];
     if(!theme || typeof theme.name !== 'string' || !hex(theme.sun) || typeof theme.background !== 'string' || theme.background.length > 300 || !/^radial-gradient\([#a-z0-9%,.()\s-]+\)$/i.test(theme.background) || !['sunIntensity','hemiIntensity','rimIntensity','glow'].every(k=>number(theme[k],0,10))) fail('Preset pencahayaan tidak valid.');
+    if(value.effects && !hex(theme.haze)) fail('Warna kabut tidak valid.');
   }
   for(const key of ['moss','bloom']) if(!['grass','grass-light','grass-dark','leaf','leaf-light','leaf-dark'].every(k=>hex(value.themes?.biome?.[key]?.[k]))) fail('Preset warna tidak lengkap.');
   const allowedGeometry = new Set(['BoxGeometry','BufferGeometry','CylinderGeometry','IcosahedronGeometry','RingGeometry','TubeGeometry','ExtrudeGeometry']);
@@ -57,6 +67,8 @@ function validateConfig(value) {
     ids.add(node.uuid); names.add(node.name);
     if(node.shadow?.mapSize?.some(n=>!number(n,1,2048))) fail('Resolusi bayangan terlalu tinggi.');
     if(node.matrix && (node.matrix.length !== 16 || !node.matrix.every(n=>number(n,-1000,1000)))) fail('Posisi objek tidak valid.');
+    const wind = node.userData?.wind;
+    if(wind && (!['canopy','flower','shrub','cloud'].includes(wind.kind) || !number(wind.amplitude,0,4) || !number(wind.phase,-1000,1000))) fail('Respons objek terhadap angin tidak valid.');
     for(const child of node.children ?? []) walk(child,depth+1);
   }
   walk(value.scene.object);
@@ -94,7 +106,10 @@ function disposeScene(oldScene) {
   for(const geometry of geometries) geometry.dispose();
   for(const mat of mats) mat.dispose();
 }
-function restoreMotion() { for(const entry of animated) entry.object.position.y = entry.y; }
+function restoreMotion() {
+  windMotion?.restore();
+  for(const entry of animated) entry.object.position.y = entry.y;
+}
 function snapshot() {
   restoreMotion();
   walker?.restPose();
@@ -121,7 +136,7 @@ function effectiveVisible(object) {
 }
 function syncUI() {
   const values = {time:config.settings.time,biome:config.settings.biome,...config.settings.avatar};
-  $('#island-update').hidden = config.scene.object.userData?.layout === defaults.scene.object.userData?.layout;
+  $('#island-update').hidden = config.scene.object.userData?.layout === defaults.scene.object.userData?.layout && config.scene.object.userData?.environment === defaults.scene.object.userData?.environment;
   for(const key of ['time','biome','gender','outfit','skin']) for(const button of all(`[data-${key}]`)) button.setAttribute('aria-pressed',String(button.dataset[key] === values[key]));
   for(const key of ['cabin','water','flowers','lights']) $('#'+key).checked = config.settings.decor[key];
   $('#hat').checked = config.settings.avatar.hat;
@@ -137,6 +152,11 @@ function apply() {
   $('#world-name').textContent = settings.biome === 'bloom' ? theme.name.replace('Taman','Kebun sakura') : theme.name;
   objects.sun.color.set(theme.sun); objects.sun.intensity = theme.sunIntensity;
   objects.hemisphere.intensity = theme.hemiIntensity; objects.rim.intensity = theme.rimIntensity;
+  if(config.effects) {
+    const air = config.effects.atmosphere;
+    scene.fog ??= new THREE.Fog(theme.haze,air.fogNear,air.fogFar);
+    scene.fog.color.set(theme.haze); scene.fog.near = air.fogNear; scene.fog.far = air.fogFar;
+  }
   materials.get('glow').emissiveIntensity = theme.glow;
   objects['porch-light'].intensity = settings.time === 'night' ? 2.5 : .8;
   for(const name of ['grass','grass-light','grass-dark','leaf','leaf-light','leaf-dark']) materials.get(name).color.set(config.themes.biome[settings.biome][name]);
@@ -145,10 +165,17 @@ function apply() {
   for(const gender of ['male','female']) for(const part of ['body','hair']) objects[`${part}-${gender}`].visible = settings.avatar.gender === gender;
   for(const [name,visible] of Object.entries(settings.decor)) objects[name].visible = visible;
   objects.fireflies.visible = settings.time !== 'day';
-  if(!settings.motion || reducedMotion.matches) restoreMotion();
+  if(!settings.motion || reducedMotion.matches) {
+    windMotion?.reset(); waterMotion?.reset(); motionTime = 0; restoreMotion();
+  }
   renderer.toneMappingExposure = config.renderer.exposure;
   renderer.setPixelRatio(Math.min(devicePixelRatio,config.renderer.maxPixelRatio));
-  pickables = []; scene.traverse(object => {if(object.isMesh && effectiveVisible(object) && !['atmosphere','fireflies'].some(name=>object.parent?.name===name)) pickables.push(object);});
+  pickables = [];
+  scene.traverse(object => {
+    if(!object.isMesh || !effectiveVisible(object)) return;
+    for(let parent=object.parent;parent;parent=parent.parent) if(['atmosphere','fireflies'].includes(parent.name)) return;
+    pickables.push(object);
+  });
   syncUI(); needsRender = true;
 }
 function size() {
@@ -173,11 +200,17 @@ function adopt(value) {
   if(!requiredObjects.every(name=>nextObjects[name]) || !requiredMaterials.every(name=>nextMaterials.has(name))) {disposeScene(nextScene);throw new Error('Scene tidak dapat dimuat lengkap.');}
   const movement = value.movement ?? structuredClone(defaults.movement);
   for(const [name,visible] of Object.entries(value.settings.decor)) nextObjects[name].visible = visible;
-  let nextWalker;
-  try {nextWalker = new AvatarWalker({scene:nextScene,avatar:nextObjects.avatar,settings:movement,onStop:save,onReject:notice});}
-  catch(error) {disposeScene(nextScene);throw error;}
-  walker?.dispose();disposeScene(scene);
+  let nextWalker, nextWind, nextWater;
+  try {
+    nextWalker = new AvatarWalker({scene:nextScene,avatar:nextObjects.avatar,settings:movement,onStop:save,onReject:notice});
+    if(value.effects) {
+      nextWind = new WindMotion(nextScene,value.effects.wind);
+      nextWater = new WaterMotion(nextScene,value.effects.water);
+    }
+  } catch(error) {nextWalker?.dispose();nextWater?.dispose();disposeScene(nextScene);throw error;}
+  walker?.dispose();waterMotion?.dispose();disposeScene(scene);
   scene = nextScene; config = value; config.movement = movement; objects = nextObjects; materials = nextMaterials; walker = nextWalker;
+  windMotion = nextWind; waterMotion = nextWater; motionTime = 0;
   animated = [];
   scene.traverse(object=>{if(object.userData.motion) animated.push({object,y:object.position.y,phase:object.userData.phase ?? 0,type:object.userData.motion});});
   if(reducedMotion.matches) config.settings.motion = false;
@@ -299,11 +332,12 @@ let previous=0;
 function animate(time) {
   requestAnimationFrame(animate);
   if(!scene||document.hidden||time-previous<33)return;
-  const dt=Math.min((time-previous)*.001,.05);previous=time;
+  const elapsed=Math.min((time-previous)*.001,.25),dt=Math.min(elapsed,.05);previous=time;
   if(walker.update(dt,config.camera.azimuth,reducedMotion.matches))needsRender=true;
   if(config.settings.motion&&!reducedMotion.matches) {
-    const t=time*.001;
-    for(const entry of animated){if(entry.type==='firefly')entry.object.position.y=entry.y+Math.sin(t*.45+entry.phase)*.13;else if(entry.type==='mist')entry.object.position.y=entry.y+Math.sin(t*1.3+entry.phase)*.045;}
+    motionTime += elapsed;
+    windMotion?.step(elapsed); waterMotion?.step(elapsed);
+    for(const entry of animated){if(entry.type==='firefly')entry.object.position.y=entry.y+Math.sin(motionTime*.45+entry.phase)*.13;else if(entry.type==='mist')entry.object.position.y=entry.y+Math.sin(motionTime*1.3+entry.phase)*.045;}
     needsRender=true;
   }
   if(needsRender)render();
