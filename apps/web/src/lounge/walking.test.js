@@ -2,6 +2,21 @@ import {describe, expect, test} from 'bun:test';
 import * as THREE from 'three';
 import {AvatarWalker} from './walking.js';
 
+function backwardFrames(walker, frames, avatar = walker.avatar) {
+  const before = new THREE.Vector3(), after = new THREE.Vector3();
+  let backward = 0, moved = 0;
+  for (let i = 0; i < frames; i++) {
+    avatar.getWorldPosition(before);
+    walker.update(1 / 30, 0);
+    avatar.getWorldPosition(after);
+    const dx = after.x - before.x, dz = after.z - before.z;
+    if (Math.hypot(dx, dz) < 1e-4) continue;
+    moved++;
+    if (dx * Math.sin(avatar.rotation.y) + dz * Math.cos(avatar.rotation.y) < 0) backward++;
+  }
+  return {backward, moved};
+}
+
 function fixture() {
   const scene = new THREE.Scene();
   const ground = new THREE.Mesh(new THREE.BoxGeometry(8, .2, 8), new THREE.MeshBasicMaterial({name: 'grass'}));
@@ -52,5 +67,28 @@ describe('AvatarWalker poses', () => {
     const {walker} = fixture();
     expect(() => walker.setPose('constructor')).toThrow();
     expect(walker.pose).toBe('stand');
+  });
+});
+
+describe('AvatarWalker direction', () => {
+  test('a route behind the avatar turns first instead of walking backward', () => {
+    const {walker} = fixture();
+    walker.avatar.rotation.y = 0;
+    expect(walker.goTo(new THREE.Vector3(.3, 0, -2))).toBe(true);
+    const {backward, moved} = backwardFrames(walker, 90);
+    expect(moved).toBeGreaterThan(10);
+    expect(backward).toBe(0);
+    expect(walker.avatar.position.z).toBeCloseTo(-2, 1);
+  });
+
+  test('reversing with the keyboard never moves backward', () => {
+    const {walker} = fixture();
+    walker.hold('KeyS', true);
+    expect(backwardFrames(walker, 20).backward).toBe(0);
+    walker.hold('KeyS', false);
+    walker.hold('KeyW', true);
+    const {backward, moved} = backwardFrames(walker, 20);
+    expect(moved).toBeGreaterThan(5);
+    expect(backward).toBe(0);
   });
 });

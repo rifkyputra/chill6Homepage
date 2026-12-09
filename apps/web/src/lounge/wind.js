@@ -29,6 +29,8 @@ export class WindMotion {
       this.nodes.push({
         object,
         cloud: wind.kind === 'cloud',
+        // Clouds proper (not other drifting motes) also circle the island's vertical axis.
+        orbit: wind.kind === 'cloud' && object.name === 'cloud',
         amplitude: bounded(wind.amplitude, wind.kind === 'cloud' ? 1 : .08, 0, LIMITS[wind.kind]),
         phase: Number.isFinite(wind.phase) ? wind.phase % (Math.PI * 2) : 0,
         limit: LIMITS[wind.kind],
@@ -65,6 +67,7 @@ export class WindMotion {
     const frequency = bounded(settings.frequency, .45, 0, 8);
     const stiffness = bounded(settings.stiffness, 6, .1, 100);
     const damping = bounded(settings.damping, 4.5, 0, 50);
+    const orbit = bounded(settings.cloudOrbit, .03, 0, .5);
     const elapsed = Number.isFinite(dt) ? Math.max(0, Math.min(MAX_FRAME, dt)) : 0;
     const steps = Math.ceil(elapsed / MAX_STEP);
     const h = steps > 0 ? elapsed / steps : 0;
@@ -110,21 +113,24 @@ export class WindMotion {
       object.position.copy(node.position);
       object.quaternion.copy(node.quaternion);
       object.scale.copy(node.scale);
-      if (node.displacement !== 0) {
-        if (node.cloud) {
-          // Inverse parent linear transform preserves a horizontal WORLD-space drift.
-          // Clouds remain near their authored positions rather than wrapping or teleporting.
-          const m = node.inverseParent.elements;
-          const x = dx * node.displacement;
-          const z = dz * node.displacement;
-          object.position.x += m[0] * x + m[8] * z;
-          object.position.y += m[1] * x + m[9] * z;
-          object.position.z += m[2] * x + m[10] * z;
-        } else {
-          this.axis.set(dz, 0, -dx).applyQuaternion(node.parentRotation);
-          this.rotation.setFromAxisAngle(this.axis, node.displacement);
-          object.quaternion.premultiply(this.rotation);
+      if (node.cloud) {
+        // Inverse parent linear transform preserves a horizontal WORLD-space drift.
+        // Gusts keep clouds near their circle; the orbit moves them continuously without wrapping or teleporting.
+        let x = dx * node.displacement;
+        let z = dz * node.displacement;
+        if (node.orbit && orbit > 0) {
+          const angle = this.time * orbit, c = Math.cos(angle), s = Math.sin(angle);
+          x += node.worldX * c + node.worldZ * s - node.worldX;
+          z += node.worldZ * c - node.worldX * s - node.worldZ;
         }
+        const m = node.inverseParent.elements;
+        object.position.x += m[0] * x + m[8] * z;
+        object.position.y += m[1] * x + m[9] * z;
+        object.position.z += m[2] * x + m[10] * z;
+      } else if (node.displacement !== 0) {
+        this.axis.set(dz, 0, -dx).applyQuaternion(node.parentRotation);
+        this.rotation.setFromAxisAngle(this.axis, node.displacement);
+        object.quaternion.premultiply(this.rotation);
       }
       object.updateMatrix();
     }

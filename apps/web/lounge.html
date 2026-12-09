@@ -10,7 +10,6 @@
 <svg style="display:none" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
 <symbol id="i-gear" viewBox="0 0 24 24"><path d="m9 3-.6 2.2-1.8 1L4.4 6 2 10l1.6 1.6v2L2 15.2l2.4 4 2.2-.2 1.8 1L9 22h5l.6-2.2 1.8-1 2.2.2 2.4-4-1.6-1.6v-2L21 10l-2.4-4-2.2.2-1.8-1L14 3Z"/><circle cx="11.5" cy="12.5" r="3.5"/></symbol>
 <symbol id="i-leaf" viewBox="0 0 24 24"><path d="M20 4c-12-2-18 7-11 12 6 5 12-3 11-12Z M4 21 16 9"/></symbol>
-<symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1 1M18 18l1 1M5 19l1-1M18 6l1-1"/></symbol>
 <symbol id="i-dusk" viewBox="0 0 24 24"><path d="M3 16h18M4 20h16M7 16a5 5 0 0 1 10 0M12 3v4M4 9l2 2M20 9l-2 2"/></symbol>
 <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z"/></symbol>
 <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
@@ -25,9 +24,10 @@
 <symbol id="i-book" viewBox="0 0 24 24"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5ZM5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3M9 7h6"/></symbol>
 <symbol id="i-pose" viewBox="0 0 24 24"><circle cx="12" cy="4.5" r="2"/><path d="m5 6 7 3.5L19 6M12 9.5V15l-3 6M12 15l3 6"/></symbol>
 <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+<symbol id="i-swing" viewBox="0 0 24 24"><path d="M3 21 6 3h12l3 18M9 3v11M15 3v11M7 14h10"/></symbol>
 </defs></svg>
 <main id="lounge" aria-label="Lounge Chill6">
-<div id="scene" tabindex="0" role="group" aria-label="Pulau 3D. Klik atau tap tanah, WASD, atau tombol panah untuk berjalan. Geser untuk memutar kamera. Klik karakter untuk membuka aksi Journal dan Pose."><div id="scene-status" role="status"><span class="spinner"></span>Menyiapkan pulau…</div></div>
+<div id="scene" tabindex="0" role="group" aria-label="Pulau 3D. Klik atau tap tanah, WASD, atau tombol panah untuk berjalan. Geser untuk memutar kamera. Klik karakter untuk membuka aksi Journal dan Pose; titik kuning menandai benda yang bisa diklik."><div id="scene-status" role="status"><span class="spinner"></span>Menyiapkan pulau…</div></div>
 <header class="game-top">
 <a href="/" class="wordmark" aria-label="Beranda Chill6">chill6<span>.</span></a>
 <nav aria-label="Menu utama"><a href="/topup">Top-up</a><a href="/cerita">Cerita</a><a href="/games">Games</a><a href="/ulasan">Ulasan</a><a href="#lounge" aria-current="page">Lounge<span class="dot"></span></a></nav>
@@ -38,12 +38,13 @@
 <div id="action-menu" hidden><p id="action-title">Kamu</p><div id="action-list" role="menu" aria-labelledby="action-title">
 <a role="menuitem" data-action="journal" href="/jurnal"><svg><use href="#i-book"/></svg>Journal</a>
 <button id="pose-toggle" role="menuitem" data-action="pose" aria-haspopup="menu" aria-expanded="false" aria-controls="pose-options"><svg><use href="#i-pose"/></svg>Pose<svg class="chevron"><use href="#i-chevron"/></svg></button>
+<button id="ride-action" role="menuitem" data-action="ride"><svg><use href="#i-swing"/></svg><span id="ride-label">Berayun</span></button>
 <div id="pose-options" role="group" aria-label="Pilih pose" hidden><button role="menuitemradio" data-pose="stand" aria-checked="true">Berdiri<svg><use href="#i-check"/></svg></button><button role="menuitemradio" data-pose="wave" aria-checked="false">Salam<svg><use href="#i-check"/></svg></button><button role="menuitemradio" data-pose="open" aria-checked="false">Rentangkan tangan<svg><use href="#i-check"/></svg></button></div>
 </div></div>
 <div id="character-name" aria-hidden="true"><span class="dot"></span>Kamu<small>Klik untuk aksi</small></div>
 <div id="walk-target" aria-hidden="true" hidden></div>
 <div class="game-bottom">
-<div class="help-text"><span class="hint-point"></span>Klik / tap tanah untuk jalan · karakter untuk Journal & Pose</div>
+<div class="help-text"><span class="hint-point"></span>Klik / tap tanah untuk jalan · karakter atau titik kuning untuk aksi</div>
 <div class="camera-tools" role="group" aria-label="Kontrol kamera"><button id="turn" aria-label="Putar pulau"><svg><use href="#i-turn"/></svg></button><span class="tool-divider"></span><button id="zoom-out" aria-label="Perkecil pulau"><svg><use href="#i-minus"/></svg></button><span class="zoom-value" id="zoom-value">100%</span><button id="zoom-in" aria-label="Perbesar pulau"><svg><use href="#i-plus"/></svg></button><span class="tool-divider"></span><button id="home-view" aria-label="Kembalikan sudut kamera"><svg><use href="#i-home"/></svg></button><button id="fullscreen" aria-label="Layar penuh"><svg><use href="#i-expand"/></svg></button></div>
 <p class="gesture">WASD / panah untuk jalan · geser untuk memutar · scroll untuk zoom</p>
 </div>
@@ -56,7 +57,7 @@
 <div class="settings-content">
 <section id="panel-island" role="tabpanel" aria-labelledby="tab-island">
 <div id="island-update" hidden><p class="settings-note">Pulau dengan cahaya lembut, angin, dan air mengalir tersedia. Karakter, suasana, dan pilihan dekorasi tetap; tata letak, posisi karakter, dan kamera diganti.</p><button id="update-island" class="secondary">Gunakan layout terbaru</button></div>
-<p class="control-label">Suasana</p><div class="time-options" role="group" aria-label="Suasana pulau"><button data-time="day" aria-pressed="false"><svg><use href="#i-sun"/></svg>Siang</button><button data-time="dusk" aria-pressed="true"><svg><use href="#i-dusk"/></svg>Senja</button><button data-time="night" aria-pressed="false"><svg><use href="#i-moon"/></svg>Malam</button></div>
+<p class="control-label">Suasana</p><div class="time-options" role="group" aria-label="Suasana pulau"><button data-time="dusk" aria-pressed="true"><svg><use href="#i-dusk"/></svg>Senja</button><button data-time="night" aria-pressed="false"><svg><use href="#i-moon"/></svg>Malam</button></div>
 <p class="control-label">Warna taman</p><div class="choice-row" role="group" aria-label="Warna taman"><button data-biome="moss" aria-pressed="true"><i style="--chip:#a4bf84"></i>Lumut<svg><use href="#i-check"/></svg></button><button data-biome="bloom" aria-pressed="false"><i style="--chip:#e7b6c2"></i>Sakura<svg><use href="#i-check"/></svg></button></div>
 <div class="switch-row"><label for="cabin">Kabin</label><input id="cabin" type="checkbox" role="switch" checked></div>
 <div class="switch-row"><label for="water">Kolam & air terjun</label><input id="water" type="checkbox" role="switch" checked></div>

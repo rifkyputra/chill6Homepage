@@ -208,11 +208,15 @@ for (const [x, y, z, scale] of air.clouds) {
 }
 const glowGeometry = new THREE.IcosahedronGeometry(air.moteRadius, 0);
 const haloGeometry = new THREE.IcosahedronGeometry(air.moteHalo, 1);
-for (let i = 0; i < 20; i++) {
+// Fireflies spread on a golden-angle spiral inside the shore: every fourth glows at dusk, the rest only at night.
+const inland = (x, z) => outline.every((a, i) => { const b = outline[(i + 1) % outline.length]; return ((b[0] - a[0]) * (z - a[1]) - (b[1] - a[1]) * (x - a[0])) / Math.hypot(b[0] - a[0], b[1] - a[1]) >= .6; });
+let flies = 0;
+for (let i = 0; i < 72; i++) {
+  const r = Math.sqrt((i + .5) / 72), angle = i * 2.39996, x = Math.cos(angle) * r * 9.5, z = Math.sin(angle) * r * 6.5;
+  if (!inland(x, z)) continue;
   const glow = new THREE.Mesh(glowGeometry, materials.get("firefly"));
-  const x = Math.sin(i * 2.4) * 7, z = Math.cos(i * 1.7) * 4;
-  glow.position.set(x, height(x, z) + .45, z);
-  glow.userData = { motion: "firefly", phase: i, wind: { kind: "cloud", amplitude: .3, phase: i } };
+  glow.position.set(x, height(x, z) + .4 + (i % 5) * .15, z);
+  glow.userData = { motion: "firefly", phase: i, ...(flies++ % 4 ? { night: true } : {}) };
   glow.add(new THREE.Mesh(haloGeometry, materials.get("mote-halo")));
   fireflies.add(glow);
 }

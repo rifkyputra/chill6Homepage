@@ -2,6 +2,7 @@ import * as THREE from 'three';
 
 const KEY_AXES = {KeyW:[0,-1],ArrowUp:[0,-1],KeyS:[0,1],ArrowDown:[0,1],KeyA:[-1,0],ArrowLeft:[-1,0],KeyD:[1,0],ArrowRight:[1,0]};
 const visible = object => {for(let node=object;node;node=node.parent)if(!node.visible)return false;return true;};
+const turn = (from,to) => Math.atan2(Math.sin(to-from),Math.cos(to-from));
 const parentNamed = (object,name) => {for(let node=object;node;node=node.parent)if(node.name===name)return true;return false;};
 // Arm pivots hang from the shoulders: +z lifts the right arm outward, -z the left.
 export const POSES = new Map([
@@ -32,38 +33,61 @@ export class AvatarWalker {
   constructor({scene,avatar,settings,onStop,onReject}) {
     this.scene=scene;this.avatar=avatar;this.settings=settings;this.onStop=onStop;this.onReject=onReject;
     this.joints=prepareRig(avatar);this.keys=new Set();this.route=[];this.moving=false;this.phase=0;this.pose='stand';
+    this.ride=null;this.arrive=null;this.hip=this.joints['leg-left'].position.y;
+    this.matrix=new THREE.Matrix4();this.offset=new THREE.Matrix4();this.scaleOut=new THREE.Vector3();
     this.baseY=avatar.position.y;this.surfaces=[];this.obstacles=[];this.water=[];this.bridges=[];
     this.ray=new THREE.Raycaster();this.ray.ray.direction.set(0,-1,0);
     this.position=new THREE.Vector3();this.candidate=new THREE.Vector3();this.local=new THREE.Vector3();
     this.box=new THREE.Box3();this.goal=null;this.rebuild();
   }
   restPose() {
+    // While riding, the rest pose is standing beside the swing: snapshots never store the avatar in the air.
+    if(this.ride){this.avatar.position.copy(this.ride.stand);this.avatar.rotation.set(0,this.ride.yaw,0);}
     for(const joint of Object.values(this.joints))joint.rotation.set(0,0,0);
     this.avatar.position.y=this.baseY;
   }
   // The chosen pose is transient: snapshots use restPose, and it lasts until the avatar walks.
   applyPose() {
     this.restPose();
+    if(this.ride) {
+      this.ride.swing.seatMatrix(this.ride.side,this.matrix).multiply(this.offset.makeScale(this.avatar.scale.x,this.avatar.scale.y,this.avatar.scale.z)).multiply(this.offset.makeTranslation(0,-this.hip,0));
+      this.matrix.premultiply(this.offset.copy(this.avatar.parent.matrixWorld).invert()).decompose(this.avatar.position,this.avatar.quaternion,this.scaleOut);
+      this.joints['leg-left'].rotation.x=this.joints['leg-right'].rotation.x=-1.45;
+      this.joints['arm-left'].rotation.x=this.joints['arm-right'].rotation.x=-2.7;
+      return;
+    }
     for(const [joint,z] of Object.entries(POSES.get(this.pose)))this.joints[joint].rotation.z=z;
   }
   setPose(name) {
     if(!POSES.has(name))throw new Error(`Pose tidak dikenal: ${name}`);
-    this.pose=name;this.applyPose();
+    this.dismount();this.pose=name;this.applyPose();
+  }
+  /** Sit on the swing after walking to its stand point; the rider faces away from the swing. */
+  mount(swing,side) {
+    this.keys.clear();this.route=[];this.goal=null;this.arrive=null;
+    this.avatar.getWorldPosition(this.position);
+    const center=swing.object.getWorldPosition(new THREE.Vector3());
+    this.ride={swing,side,stand:this.avatar.position.clone(),yaw:Math.atan2(this.position.x-center.x,this.position.z-center.z)};
+    this.baseY=this.avatar.position.y;swing.rider=true;this.pose='stand';this.applyPose();
+  }
+  dismount() {
+    if(!this.ride)return;
+    this.ride.swing.rider=false;this.restPose();this.ride=null;this.applyPose();
   }
   stop(save=true) {
     const changed=this.moving;
-    this.keys.clear();this.route=[];this.goal=null;this.moving=false;this.applyPose();
+    this.keys.clear();this.route=[];this.goal=null;this.arrive=null;this.moving=false;this.applyPose();
     if(changed&&save)this.onStop();
   }
   dispose() {this.stop(false);}
   hold(code,pressed) {
     if(!KEY_AXES[code])return false;
-    if(pressed){this.keys.add(code);this.route=[];this.goal=null;}
+    if(pressed){this.dismount();this.keys.add(code);this.route=[];this.goal=null;this.arrive=null;}
     else {this.keys.delete(code);if(!this.keys.size)this.stop();}
     return true;
   }
   rebuild() {
-    this.stop(false);this.scene.updateMatrixWorld(true);
+    this.dismount();this.stop(false);this.scene.updateMatrixWorld(true);
     this.surfaces=[];this.obstacles=[];this.water=[];this.bridges=[];
     const radius=this.settings.radius;
     const ground=this.scene.getObjectByName('terrain-grass');
@@ -164,10 +188,10 @@ export class AvatarWalker {
     const from=this.point(a),to=this.point(b);
     return this.segmentClear(from.x,from.z,to.x,to.z);
   }
-  goTo(point) {
+  goTo(point,then=null) {
     const height=this.heightAt(point.x,point.z);
     if(!Number.isFinite(height)){this.onReject('Pilih tanah kosong untuk berjalan.');return false;}
-    this.avatar.getWorldPosition(this.position);
+    this.dismount();this.avatar.getWorldPosition(this.position);
     const start=this.nearest(this.position.x,this.position.z,.55,true),end=this.nearest(point.x,point.z,.55,true);
     if(start<0||end<0)return false;
     // This island has only a few thousand cells; a small A* open set needs no dependency.
@@ -193,23 +217,30 @@ export class AvatarWalker {
     const route=[];for(let i=end;i!==start;i=came.get(i))route.unshift(this.point(i));
     route.unshift(this.point(start));
     route.push(new THREE.Vector3(point.x,height,point.z));
-    this.keys.clear();this.route=route;this.goal=route[route.length-1].clone();this.moving=true;
+    // Skip the snapped grid cells at either end when the straight line is clear: they can lie behind the avatar or past the goal.
+    if(route.length>1&&this.segmentClear(this.position.x,this.position.z,route[1].x,route[1].z))route.shift();
+    const last=route.length-1;
+    if(last>1&&this.segmentClear(route[last-2].x,route[last-2].z,route[last].x,route[last].z))route.splice(last-1,1);
+    this.keys.clear();this.route=route;this.goal=route[route.length-1].clone();this.moving=true;this.arrive=then;
     return true;
   }
   move(dx,dz,dt) {
     if(Math.abs(dx)+Math.abs(dz)<.000001)return false;
     this.pose='stand';this.restPose();this.avatar.getWorldPosition(this.position);
+    // Turn in place while the new direction is more than 60° off, so the avatar never slides backward.
+    const heading=Math.atan2(dx,dz),yaw=this.avatar.rotation.y+turn(this.avatar.rotation.y,heading)*Math.min(1,dt*this.settings.turnSpeed);
+    this.turning=Math.abs(turn(yaw,heading))>Math.PI/3;
+    if(this.turning){this.avatar.rotation.y=yaw;return true;}
     const x=this.position.x+dx,z=this.position.z+dz,height=this.heightAt(x,z);
     if(!Number.isFinite(height)||Math.abs(height+this.settings.floorOffset-this.position.y)>this.settings.maxStep)return false;
     this.candidate.set(x,height+this.settings.floorOffset,z);
     this.avatar.position.copy(this.avatar.parent.worldToLocal(this.candidate));this.baseY=this.avatar.position.y;
-    const heading=Math.atan2(dx,dz),delta=Math.atan2(Math.sin(heading-this.avatar.rotation.y),Math.cos(heading-this.avatar.rotation.y));
-    this.avatar.rotation.y+=delta*Math.min(1,dt*this.settings.turnSpeed);
+    this.avatar.rotation.y=yaw;
     this.phase+=Math.hypot(dx,dz)*Math.PI*2/this.settings.stride;
     return true;
   }
   update(dt,azimuth,reducedMotion=false) {
-    const wasMoving=this.moving;let moved=false;
+    const wasMoving=this.moving;let moved=false,arrived=false;
     if(this.keys.size) {
       let x=0,z=0;for(const key of this.keys){x+=KEY_AXES[key][0];z+=KEY_AXES[key][1];}
       const length=Math.hypot(x,z);
@@ -223,9 +254,11 @@ export class AvatarWalker {
         this.restPose();this.avatar.getWorldPosition(this.position);const next=this.route[0],dx=next.x-this.position.x,dz=next.z-this.position.z,distance=Math.hypot(dx,dz);
         if(distance<.025){this.route.shift();continue;}
         const step=Math.min(distance,remaining);
-        if(!this.move(dx/distance*step,dz/distance*step,dt)){this.route=[];this.goal=null;break;}
-        moved=true;remaining-=step;if(step===distance)this.route.shift();
+        if(!this.move(dx/distance*step,dz/distance*step,dt)){this.route=[];this.goal=null;this.arrive=null;break;}
+        moved=true;if(this.turning)break;
+        remaining-=step;if(step===distance)this.route.shift();
       }
+      arrived=!this.route.length&&Boolean(this.arrive);
     }
     if(moved) {
       this.moving=true;
@@ -234,6 +267,8 @@ export class AvatarWalker {
       this.joints['arm-left'].rotation.x=-swing*.7;this.joints['arm-right'].rotation.x=swing*.7;
       if(!reducedMotion)this.avatar.position.y=this.baseY+Math.abs(Math.sin(this.phase))*this.settings.bob;
     } else if(wasMoving) {this.moving=false;this.goal=null;this.applyPose();this.onStop();}
+    if(arrived){const then=this.arrive;this.arrive=null;then();}
+    if(this.ride){this.applyPose();return moved||wasMoving||this.ride.swing.amplitude>0;}
     return moved||wasMoving;
   }
 }

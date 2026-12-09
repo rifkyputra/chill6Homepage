@@ -113,6 +113,25 @@ describe('WindMotion', () => {
     expect(node.scale.equals(scale)).toBe(true);
   });
 
+  test('named clouds also circle the island, keep height and orientation, and restore exactly', () => {
+    const {node, motion, scene} = fixture({direction: [1, 0], strength: 0, cloudOrbit: .1}, 'cloud');
+    node.name = 'cloud';
+    const orbiting = new WindMotion(scene, motion.settings);
+    const rotation = node.quaternion.clone();
+    const local = node.position.clone();
+    const start = node.getWorldPosition(new THREE.Vector3());
+    advance(orbiting, 600);
+    scene.updateMatrixWorld(true);
+    const end = node.getWorldPosition(new THREE.Vector3());
+    expect(Math.hypot(end.x, end.z)).toBeCloseTo(Math.hypot(start.x, start.z), 6);
+    const turned = Math.atan2(end.x, end.z) - Math.atan2(start.x, start.z);
+    expect(Math.atan2(Math.sin(turned), Math.cos(turned))).toBeCloseTo(1, 4);
+    expect(end.y).toBeCloseTo(start.y, 10);
+    expect(node.quaternion.equals(rotation)).toBe(true);
+    orbiting.restore();
+    expect(node.position.equals(local)).toBe(true);
+  });
+
   test('frame rates produce comparable poses and long frames stay finite and bounded', () => {
     const slow = fixture();
     const fast = fixture();

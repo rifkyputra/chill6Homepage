@@ -1,6 +1,7 @@
 import '@fontsource-variable/geist';
 import * as THREE from 'three';
 import {AvatarWalker} from './walking.js';
+import {Swing} from './swing.js';
 import {WindMotion} from './wind.js';
 import {WaterMotion} from './water.js';
 
@@ -19,7 +20,7 @@ const poseToggle = $('#pose-toggle'), poseOptions = $('#pose-options');
 const interactables = new Map([
   ['avatar',{category:'living',label:'Kamu',actions:['journal','pose']}],
   ['bench',{category:'passive',label:'Bangku',actions:[]}],
-  ['swing',{category:'passive',label:'Ayunan',actions:[]}],
+  ['swing',{category:'passive',label:'Ayunan',actions:['ride']}],
   ['tree',{category:'passive',label:'Pohon',actions:[]}],
 ]);
 const loader = new THREE.ObjectLoader();
@@ -28,6 +29,7 @@ const requiredMaterials = ['grass','grass-light','grass-dark','leaf','leaf-light
 let config, defaults, scene, walker, objects = {}, materials = new Map(), animated = [], pickables = [];
 let needsRender = true, noticeTimer, wheelTimer;
 let windMotion, waterMotion, motionTime = 0;
+let swing = null, menuTarget = null, dots = [];
 
 function notice(message) {
   clearTimeout(noticeTimer);
@@ -51,11 +53,12 @@ function validateConfig(value) {
   if(value.movement && !Object.entries({speed:[.2,6],radius:[.15,.6],gridSize:[.15,.5],maxStep:[.1,.6],floorOffset:[0,.1],stride:[.5,3],turnSpeed:[2,30],gaitAmplitude:[0,.8],bob:[0,.1]}).every(([key,[min,max]])=>number(value.movement[key],min,max))) fail('Konfigurasi gerakan tidak valid.');
   if(value.effects) {
     const {wind,water,atmosphere} = value.effects;
-    if(!wind || !Array.isArray(wind.direction) || wind.direction.length !== 2 || !wind.direction.every(n=>number(n,-10,10)) || !Object.entries({strength:[0,4],gust:[0,1],frequency:[0,8],stiffness:[.1,100],damping:[0,50]}).every(([key,[min,max]])=>number(wind[key],min,max))) fail('Konfigurasi angin tidak valid.');
+    if(!wind || !Array.isArray(wind.direction) || wind.direction.length !== 2 || !wind.direction.every(n=>number(n,-10,10)) || !Object.entries({strength:[0,4],gust:[0,1],frequency:[0,8],stiffness:[.1,100],damping:[0,50]}).every(([key,[min,max]])=>number(wind[key],min,max)) || (wind.cloudOrbit !== undefined && !number(wind.cloudOrbit,0,.5))) fail('Konfigurasi angin tidak valid.');
     if(!water || !hex(water.foam) || !Object.entries({speed:[.05,6],gravity:[0,20],frequency:[.1,8],rippleScale:[1,30],contrast:[0,1]}).every(([key,[min,max]])=>number(water[key],min,max))) fail('Konfigurasi arus air tidak valid.');
     if(!atmosphere || !number(atmosphere.fogNear,0,100) || !number(atmosphere.fogFar,1,200) || atmosphere.fogFar <= atmosphere.fogNear) fail('Konfigurasi kabut tidak valid.');
   }
-  for(const key of ['day','dusk','night']) {
+  // Siang was retired: older files may still carry it, and adopt() moves them to Senja.
+  for(const key of ['dusk','night']) {
     const theme = value.themes?.time?.[key];
     if(!theme || typeof theme.name !== 'string' || !hex(theme.sun) || typeof theme.background !== 'string' || theme.background.length > 300 || !/^radial-gradient\([#a-z0-9%,.()\s-]+\)$/i.test(theme.background) || !['sunIntensity','hemiIntensity','rimIntensity','glow'].every(k=>number(theme[k],0,10))) fail('Preset pencahayaan tidak valid.');
     if(value.effects && !hex(theme.haze)) fail('Warna kabut tidak valid.');
@@ -117,15 +120,15 @@ function disposeScene(oldScene) {
   for(const mat of mats) mat.dispose();
 }
 function restoreMotion() {
-  windMotion?.restore();
-  for(const entry of animated) entry.object.position.y = entry.y;
+  windMotion?.restore(); swing?.restore();
+  for(const entry of animated) {entry.object.position.copy(entry.base); entry.object.scale.copy(entry.scale);}
 }
 function snapshot() {
   restoreMotion();
   walker?.restPose();
   scene.updateMatrixWorld(true);
   config.scene = scene.toJSON();
-  walker?.applyPose();
+  swing?.apply(); walker?.applyPose();
   needsRender = true;
   return JSON.stringify(config);
 }
@@ -148,7 +151,7 @@ function effectiveVisible(object) {
 function syncUI() {
   const values = {time:config.settings.time,biome:config.settings.biome,...config.settings.avatar};
   $('#island-update').hidden = config.scene.object.userData?.layout === defaults.scene.object.userData?.layout && config.scene.object.userData?.environment === defaults.scene.object.userData?.environment;
-  for(const key of ['time','biome','gender','outfit','skin']) for(const button of all(`[data-${key}]`)) button.setAttribute('aria-pressed',String(button.dataset[key] === values[key]));
+  for(const key of ['time','biome','gender','outfit','skin']) for(const button of all(`button[data-${key}]`)) button.setAttribute('aria-pressed',String(button.dataset[key] === values[key]));
   for(const key of ['cabin','water','flowers','lights']) $('#'+key).checked = config.settings.decor[key];
   $('#hat').checked = config.settings.avatar.hat;
   $('#motion').checked = config.settings.motion && !reducedMotion.matches;
@@ -175,9 +178,10 @@ function apply() {
   objects.hat.visible = settings.avatar.hat;
   for(const gender of ['male','female']) for(const part of ['body','hair']) objects[`${part}-${gender}`].visible = settings.avatar.gender === gender;
   for(const [name,visible] of Object.entries(settings.decor)) objects[name].visible = visible;
-  objects.fireflies.visible = settings.time !== 'day';
+  for(const firefly of objects.fireflies.children) firefly.visible = settings.time === 'night' || !firefly.userData.night;
+  if(materials.has('mote-halo')) materials.get('mote-halo').opacity = settings.time === 'night' ? .3 : .1;
   if(!settings.motion || reducedMotion.matches) {
-    windMotion?.reset(); waterMotion?.reset(); motionTime = 0; restoreMotion();
+    windMotion?.reset(); waterMotion?.reset(); swing?.reset(); motionTime = 0; restoreMotion();
   }
   renderer.toneMappingExposure = config.renderer.exposure;
   renderer.setPixelRatio(Math.min(devicePixelRatio,config.renderer.maxPixelRatio));
@@ -204,6 +208,7 @@ function size() {
 }
 function adopt(value) {
   validateConfig(value);
+  if(value.settings.time === 'day') value.settings.time = 'dusk';
   const nextScene = loader.parse(value.scene);
   const nextObjects = Object.fromEntries(requiredObjects.map(name=>[name,nextScene.getObjectByName(name)]));
   const nextMaterials = new Map();
@@ -211,8 +216,9 @@ function adopt(value) {
   if(!requiredObjects.every(name=>nextObjects[name]) || !requiredMaterials.every(name=>nextMaterials.has(name))) {disposeScene(nextScene);throw new Error('Scene tidak dapat dimuat lengkap.');}
   const movement = value.movement ?? structuredClone(defaults.movement);
   for(const [name,visible] of Object.entries(value.settings.decor)) nextObjects[name].visible = visible;
-  let nextWalker, nextWind, nextWater;
+  let nextWalker, nextWind, nextWater, nextSwing;
   try {
+    nextSwing = Swing.find(nextScene);
     nextWalker = new AvatarWalker({scene:nextScene,avatar:nextObjects.avatar,settings:movement,onStop:save,onReject:notice});
     if(value.effects) {
       nextWind = new WindMotion(nextScene,value.effects.wind);
@@ -221,13 +227,42 @@ function adopt(value) {
   } catch(error) {nextWalker?.dispose();nextWater?.dispose();disposeScene(nextScene);throw error;}
   walker?.dispose();waterMotion?.dispose();disposeScene(scene);
   scene = nextScene; config = value; config.movement = movement; objects = nextObjects; materials = nextMaterials; walker = nextWalker;
-  windMotion = nextWind; waterMotion = nextWater; motionTime = 0;
+  windMotion = nextWind; waterMotion = nextWater; swing = nextSwing; motionTime = 0;
   animated = [];
-  scene.traverse(object=>{if(object.userData.motion) animated.push({object,y:object.position.y,phase:object.userData.phase ?? 0,type:object.userData.motion});});
+  scene.traverse(object=>{if(object.userData.motion) animated.push({object,base:object.position.clone(),scale:object.scale.clone(),phase:object.userData.phase ?? 0,type:object.userData.motion});});
+  buildDots();
   if(reducedMotion.matches) config.settings.motion = false;
   apply(); size();
 }
-function placeCharacterLabel() {
+// Small dots mark the passive interactables that have actions; they are also their keyboard targets.
+const usable = name => Boolean(interactables.get(name)?.actions.length) && (name !== 'swing' || Boolean(swing));
+const dotBox = new THREE.Box3();
+function buildDots() {
+  for(const dot of dots) dot.button.remove();
+  dots = [];
+  scene.updateMatrixWorld(true);
+  for(const [name,entry] of interactables) {
+    const object = scene.getObjectByName(name);
+    if(name === 'avatar' || !object || !usable(name)) continue;
+    const button = document.createElement('button');
+    button.className = 'object-dot'; button.hidden = true;
+    button.setAttribute('aria-label',`${entry.label}: buka aksi`); button.setAttribute('aria-haspopup','menu'); button.setAttribute('aria-controls','action-list'); button.setAttribute('aria-expanded','false');
+    button.addEventListener('click',()=>openMenu(name));
+    // At the top corner rather than the middle, so the character's name label never covers it.
+    dotBox.setFromObject(object);
+    dots.push({name,object,button,anchor:new THREE.Vector3(dotBox.max.x,dotBox.max.y+.2,(dotBox.min.z+dotBox.max.z)/2),x:0,y:0});
+  }
+  characterName.after(...dots.map(dot=>dot.button));
+}
+function placeMenu(x,top,width,height,w,h) {
+  // Beside the target so the character or object stays visible; below or above it on narrow screens.
+  const mw=actionMenu.offsetWidth,mh=actionMenu.offsetHeight;
+  let left=[x+width/2+12,x-width/2-12-mw].find(l=>l>=8&&l+mw<=w-8),menuTop=top;
+  if(left===undefined) {left=x-mw/2;menuTop=top+height+12+mh<=h-8?top+height+12:top-40-mh;}
+  actionMenu.style.left=`${THREE.MathUtils.clamp(left,8,Math.max(8,w-mw-8))}px`;
+  actionMenu.style.top=`${THREE.MathUtils.clamp(menuTop,8,Math.max(8,h-mh-8))}px`;
+}
+function placeOverlays() {
   objects.avatar.getWorldPosition(worldPosition);
   const scale = objects.avatar.scale.y;
   projectedFoot.copy(worldPosition).project(camera);
@@ -239,13 +274,15 @@ function placeCharacterLabel() {
   characterName.style.left=`${x}px`; characterName.style.top=`${top-12}px`;
   const offscreen = x < 0 || x > w || bottom < 0 || top > h;
   characterTarget.hidden=offscreen; characterName.hidden=offscreen;
+  for(const dot of dots) {
+    projectedTop.copy(dot.anchor).project(camera);
+    dot.x=(projectedTop.x*.5+.5)*w; dot.y=(-projectedTop.y*.5+.5)*h;
+    dot.button.style.left=`${dot.x}px`; dot.button.style.top=`${dot.y}px`;
+    dot.button.hidden=!effectiveVisible(dot.object)||dot.x<0||dot.x>w||dot.y<0||dot.y>h;
+  }
   if(!actionMenu.hidden) {
-    // Beside the character so the chosen pose stays visible; below or above it on narrow screens.
-    const mw=actionMenu.offsetWidth,mh=actionMenu.offsetHeight;
-    let left=[x+width/2+12,x-width/2-12-mw].find(l=>l>=8&&l+mw<=w-8),menuTop=top;
-    if(left===undefined) {left=x-mw/2;menuTop=top+height+12+mh<=h-8?top+height+12:top-40-mh;}
-    actionMenu.style.left=`${THREE.MathUtils.clamp(left,8,Math.max(8,w-mw-8))}px`;
-    actionMenu.style.top=`${THREE.MathUtils.clamp(menuTop,8,Math.max(8,h-mh-8))}px`;
+    const dot=dots.find(d=>d.name===menuTarget);
+    if(dot) placeMenu(dot.x,dot.y-16,32,32,w,h); else placeMenu(x,top,width,height,w,h);
   }
   const marker = $('#walk-target');
   marker.hidden = !walker.goal;
@@ -254,7 +291,7 @@ function placeCharacterLabel() {
     marker.style.left = `${(projectedFoot.x*.5+.5)*w}px`;marker.style.top = `${(-projectedFoot.y*.5+.5)*h}px`;
   }
 }
-function render() { scene.updateMatrixWorld(); renderer.render(scene,camera); placeCharacterLabel(); needsRender=false; }
+function render() { scene.updateMatrixWorld(); renderer.render(scene,camera); placeOverlays(); needsRender=false; }
 function sceneHit(event) {
   const rect=host.getBoundingClientRect();
   pointer.set((event.clientX-rect.left)/rect.width*2-1,-(event.clientY-rect.top)/rect.height*2+1);
@@ -262,10 +299,7 @@ function sceneHit(event) {
   return raycaster.intersectObjects(pickables,false)[0];
 }
 function interactableAt(event) {
-  for(let node=sceneHit(event)?.object;node;node=node.parent) {
-    const entry=interactables.get(node.name);
-    if(entry?.actions.length) return {name:node.name,...entry};
-  }
+  for(let node=sceneHit(event)?.object;node;node=node.parent) if(usable(node.name)) return node.name;
   return null;
 }
 let menuOpener=null;
@@ -273,23 +307,36 @@ const menuItems=()=>all('#action-menu [role^="menuitem"]').filter(item=>!item.cl
 function showPoses(open) {
   poseOptions.hidden=!open;poseToggle.setAttribute('aria-expanded',String(open));
   for(const button of all('[data-pose]'))button.setAttribute('aria-checked',String(button.dataset.pose===walker.pose));
-  placeCharacterLabel();
+  placeOverlays();
 }
-function openMenu(target) {
+function setExpanded(name) {
+  characterTarget.setAttribute('aria-expanded',String(name==='avatar'));
+  for(const dot of dots) dot.button.setAttribute('aria-expanded',String(name===dot.name));
+}
+function openMenu(name) {
   stopWalking();
-  menuOpener=document.activeElement;
-  $('#action-title').textContent=target.label;
-  for(const item of all('#action-menu [data-action]'))item.hidden=!target.actions.includes(item.dataset.action);
-  actionMenu.hidden=false;characterTarget.setAttribute('aria-expanded','true');
+  menuOpener=document.activeElement;menuTarget=name;
+  const entry=interactables.get(name);
+  $('#action-title').textContent=entry.label;
+  for(const item of all('#action-menu [data-action]'))item.hidden=!entry.actions.includes(item.dataset.action);
+  $('#ride-label').textContent=walker.ride?'Turun dari ayunan':'Berayun';
+  actionMenu.hidden=false;setExpanded(name);
   showPoses(false);
   menuItems()[0]?.focus({preventScroll:true});
 }
 function closeMenu(restoreFocus=true) {
   if(actionMenu.hidden) return;
-  actionMenu.hidden=true;characterTarget.setAttribute('aria-expanded','false');
+  actionMenu.hidden=true;menuTarget=null;setExpanded(null);
   if(restoreFocus) menuOpener?.focus({preventScroll:true});
 }
-characterTarget.addEventListener('click',()=>{if(actionMenu.hidden)openMenu({name:'avatar',...interactables.get('avatar')});else closeMenu();});
+characterTarget.addEventListener('click',()=>{if(actionMenu.hidden)openMenu('avatar');else closeMenu();});
+$('#ride-action').addEventListener('click',()=>{
+  closeMenu();
+  if(walker.ride) {walker.dismount();save();needsRender=true;return;}
+  const stand=swing.approach(point=>Number.isFinite(walker.heightAt(point.x,point.z)),objects.avatar.getWorldPosition(worldPosition));
+  if(!stand) {notice('Ayunan belum bisa dijangkau.');return;}
+  if(walker.goTo(stand.point,()=>{walker.mount(swing,stand.side);needsRender=true;})) needsRender=true;
+});
 poseToggle.addEventListener('click',()=>{
   showPoses(poseOptions.hidden);
   if(!poseOptions.hidden) $('#pose-options [aria-checked="true"]').focus();
@@ -317,7 +364,7 @@ host.addEventListener('pointermove',event=>{
     if(Math.hypot(dx,dy)>6) gesture.moved=true;
     if(gesture.moved){config.camera.azimuth=gesture.azimuth-dx*.006;config.camera.elevation=THREE.MathUtils.clamp(gesture.elevation+dy*.003,.28,.95);size();}
   } else {
-    const target=interactableAt(event);host.style.cursor=target?'pointer':'grab';characterName.dataset.hover=String(target?.name==='avatar');
+    const target=interactableAt(event);host.style.cursor=target?'pointer':'grab';characterName.dataset.hover=String(target==='avatar');
   }
 });
 host.addEventListener('pointerleave',()=>{characterName.dataset.hover='false';});
@@ -356,7 +403,7 @@ settingsDialog.addEventListener('click',event=>{if(event.target===settingsDialog
 const tabs=all('[role="tab"]');
 function selectTab(tab){for(const t of tabs){const active=t===tab;t.setAttribute('aria-selected',String(active));t.tabIndex=active?0:-1;$('#'+t.getAttribute('aria-controls')).hidden=!active;}}
 for(const tab of tabs){tab.onclick=()=>selectTab(tab);tab.onkeydown=event=>{let i=tabs.indexOf(tab);if(event.key==='ArrowRight')i=(i+1)%tabs.length;else if(event.key==='ArrowLeft')i=(i+tabs.length-1)%tabs.length;else if(event.key==='Home')i=0;else if(event.key==='End')i=tabs.length-1;else return;event.preventDefault();selectTab(tabs[i]);tabs[i].focus();};}
-for(const key of ['time','biome','gender','outfit','skin'])for(const button of all(`[data-${key}]`))button.onclick=()=>{
+for(const key of ['time','biome','gender','outfit','skin'])for(const button of all(`button[data-${key}]`))button.onclick=()=>{
   if(['time','biome'].includes(key))config.settings[key]=button.dataset[key];else config.settings.avatar[key]=button.dataset[key];
   apply();save();
 };
@@ -393,11 +440,20 @@ function animate(time) {
   requestAnimationFrame(animate);
   if(!scene||document.hidden||time-previous<33)return;
   const elapsed=Math.min((time-previous)*.001,.25),dt=Math.min(elapsed,.05);previous=time;
+  const motion=config.settings.motion&&!reducedMotion.matches;
+  if(motion) swing?.step(elapsed); // before the walker, so a rider follows this frame's seat
   if(walker.update(dt,config.camera.azimuth,reducedMotion.matches))needsRender=true;
-  if(config.settings.motion&&!reducedMotion.matches) {
+  if(motion) {
     motionTime += elapsed;
     windMotion?.step(elapsed); waterMotion?.step(elapsed);
-    for(const entry of animated){if(entry.type==='firefly')entry.object.position.y=entry.y+Math.sin(motionTime*.45+entry.phase)*.13;else if(entry.type==='mist')entry.object.position.y=entry.y+Math.sin(motionTime*1.3+entry.phase)*.045;}
+    for(const entry of animated) {
+      const t=motionTime+entry.phase,{object,base}=entry;
+      if(entry.type==='firefly') {
+        // Fireflies wander slowly around their spot and blink.
+        object.position.set(base.x+Math.sin(t*.37+entry.phase*1.3)*.45,base.y+Math.sin(t*.9)*.16,base.z+Math.cos(t*.29+entry.phase*.7)*.45);
+        object.scale.copy(entry.scale).multiplyScalar(.6+.5*Math.max(0,Math.sin(t*1.7+entry.phase*2.3)));
+      } else if(entry.type==='mist') object.position.y=base.y+Math.sin(motionTime*1.3+entry.phase)*.045;
+    }
     needsRender=true;
   }
   if(needsRender)render();
