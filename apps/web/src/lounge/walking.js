@@ -88,7 +88,7 @@ export class AvatarWalker {
   }
   rebuild() {
     this.dismount();this.stop(false);this.scene.updateMatrixWorld(true);
-    this.surfaces=[];this.obstacles=[];this.water=[];this.bridges=[];
+    this.surfaces=[];this.obstacles=[];this.water=[];this.bridges=[];this.edges=new Map();
     const radius=this.settings.radius;
     const ground=this.scene.getObjectByName('terrain-grass');
     this.boundary=ground;
@@ -183,10 +183,39 @@ export class AvatarWalker {
     }
     return true;
   }
+  // Cheap grid test for the search: both cells walkable, an allowed height step, and not an edge already found blocked.
+  step(a,b) {
+    return b>=0&&b<this.heights.length&&Number.isFinite(this.heights[b])&&Math.abs(this.heights[a]-this.heights[b])<=this.settings.maxStep&&this.edges.get(a<b?a*this.heights.length+b:b*this.heights.length+a)!==false;
+  }
+  // Exact test: samples the segment every 5 cm, so it only runs on edges of a found route, cached per edge.
   connected(a,b) {
-    if(b<0||b>=this.heights.length||!Number.isFinite(this.heights[b])||Math.abs(this.heights[a]-this.heights[b])>this.settings.maxStep)return false;
-    const from=this.point(a),to=this.point(b);
-    return this.segmentClear(from.x,from.z,to.x,to.z);
+    const key=a<b?a*this.heights.length+b:b*this.heights.length+a;
+    if(!this.edges.has(key)) {
+      const from=this.point(a),to=this.point(b);
+      this.edges.set(key,Number.isFinite(this.heights[b])&&Math.abs(this.heights[a]-this.heights[b])<=this.settings.maxStep&&this.segmentClear(from.x,from.z,to.x,to.z));
+    }
+    return this.edges.get(key);
+  }
+  search(start,end) {
+    // This island has only a few thousand cells; a small A* open set needs no dependency.
+    const open=new Set([start]),closed=new Set(),came=new Map(),cost=new Map([[start,0]]);
+    const heuristic=i=>Math.hypot(i%this.cols-end%this.cols,Math.floor(i/this.cols)-Math.floor(end/this.cols));
+    while(open.size) {
+      let current=-1,score=Infinity;
+      for(const i of open){const f=cost.get(i)+heuristic(i);if(f<score){score=f;current=i;}}
+      if(current===end) {const cells=[end];while(cells[0]!==start)cells.unshift(came.get(cells[0]));return cells;}
+      open.delete(current);closed.add(current);
+      const x=current%this.cols,z=Math.floor(current/this.cols);
+      for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++) {
+        if((!dx&&!dz)||x+dx<0||x+dx>=this.cols||z+dz<0||z+dz>=this.rows)continue;
+        const next=(z+dz)*this.cols+x+dx;
+        if(closed.has(next)||!this.step(current,next))continue;
+        if(dx&&dz&&(!this.step(current,current+dx)||!this.step(current,current+dz*this.cols)))continue;
+        const nextCost=cost.get(current)+Math.hypot(dx,dz);
+        if(nextCost<(cost.get(next)??Infinity)){came.set(next,current);cost.set(next,nextCost);open.add(next);}
+      }
+    }
+    return null;
   }
   goTo(point,then=null) {
     const height=this.heightAt(point.x,point.z);
@@ -194,28 +223,17 @@ export class AvatarWalker {
     this.dismount();this.avatar.getWorldPosition(this.position);
     const start=this.nearest(this.position.x,this.position.z,.55,true),end=this.nearest(point.x,point.z,.55,true);
     if(start<0||end<0)return false;
-    // This island has only a few thousand cells; a small A* open set needs no dependency.
-    const open=new Set([start]),closed=new Set(),came=new Map(),cost=new Map([[start,0]]);
-    const heuristic=i=>Math.hypot(i%this.cols-end%this.cols,Math.floor(i/this.cols)-Math.floor(end/this.cols));
-    let reached=false;
-    while(open.size) {
-      let current=-1,score=Infinity;
-      for(const i of open){const f=cost.get(i)+heuristic(i);if(f<score){score=f;current=i;}}
-      if(current===end){reached=true;break;}
-      open.delete(current);closed.add(current);
-      const x=current%this.cols,z=Math.floor(current/this.cols);
-      for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++) {
-        if((!dx&&!dz)||x+dx<0||x+dx>=this.cols||z+dz<0||z+dz>=this.rows)continue;
-        const next=(z+dz)*this.cols+x+dx;
-        if(closed.has(next)||!this.connected(current,next))continue;
-        if(dx&&dz&&(!this.connected(current,current+dx)||!this.connected(current,current+dz*this.cols)))continue;
-        const nextCost=cost.get(current)+Math.hypot(dx,dz);
-        if(nextCost<(cost.get(next)??Infinity)){came.set(next,current);cost.set(next,nextCost);open.add(next);}
-      }
+    // Search the cheap grid, then check only the found route exactly. Blocked edges are remembered and the search repeats,
+    // so a click costs a few dozen segment checks instead of one per explored edge.
+    let cells=this.search(start,end);
+    for(let attempt=0;cells&&attempt<60;attempt++) {
+      let clear=true;
+      for(let i=1;i<cells.length;i++)if(!this.connected(cells[i-1],cells[i]))clear=false;
+      if(clear)break;
+      cells=attempt<59?this.search(start,end):null;
     }
-    if(!reached){this.onReject('Belum ada jalur aman ke titik itu.');return false;}
-    const route=[];for(let i=end;i!==start;i=came.get(i))route.unshift(this.point(i));
-    route.unshift(this.point(start));
+    if(!cells){this.onReject('Belum ada jalur aman ke titik itu.');return false;}
+    const route=cells.map(i=>this.point(i));
     route.push(new THREE.Vector3(point.x,height,point.z));
     // Skip the snapped grid cells at either end when the straight line is clear: they can lie behind the avatar or past the goal.
     if(route.length>1&&this.segmentClear(this.position.x,this.position.z,route[1].x,route[1].z))route.shift();

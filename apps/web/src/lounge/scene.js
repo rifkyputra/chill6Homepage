@@ -28,6 +28,9 @@ const requiredObjects = ['island','terrain-grass','avatar','hat','body-male','bo
 const requiredMaterials = ['grass','grass-light','grass-dark','leaf','leaf-light','leaf-dark','outfit','skin','glow'];
 let config, defaults, scene, walker, objects = {}, materials = new Map(), animated = [], pickables = [];
 let needsRender = true, noticeTimer, wheelTimer;
+// The sun never moves, so the shadow map (a second full scene pass) is redrawn only when shadow casters change:
+// the avatar or swing, settings, and a few times a second for wind-swayed trees. Camera moves never need it.
+let shadowsDirty = true, shadowTick = 0, viewport = '';
 let windMotion, waterMotion, motionTime = 0;
 let swing = null, menuTarget = null, dots = [];
 
@@ -99,6 +102,7 @@ try {
 renderer.setClearColor(0x000000,0);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate = false;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 host.appendChild(renderer.domElement);
@@ -121,7 +125,7 @@ function disposeScene(oldScene) {
 }
 function restoreMotion() {
   windMotion?.restore(); swing?.restore();
-  for(const entry of animated) {entry.object.position.copy(entry.base); entry.object.scale.copy(entry.scale);}
+  for(const entry of animated) entry.object.position.y = entry.y;
 }
 function snapshot() {
   restoreMotion();
@@ -178,8 +182,6 @@ function apply() {
   objects.hat.visible = settings.avatar.hat;
   for(const gender of ['male','female']) for(const part of ['body','hair']) objects[`${part}-${gender}`].visible = settings.avatar.gender === gender;
   for(const [name,visible] of Object.entries(settings.decor)) objects[name].visible = visible;
-  for(const firefly of objects.fireflies.children) firefly.visible = settings.time === 'night' || !firefly.userData.night;
-  if(materials.has('mote-halo')) materials.get('mote-halo').opacity = settings.time === 'night' ? .3 : .1;
   if(!settings.motion || reducedMotion.matches) {
     windMotion?.reset(); waterMotion?.reset(); swing?.reset(); motionTime = 0; restoreMotion();
   }
@@ -191,7 +193,7 @@ function apply() {
     for(let parent=object.parent;parent;parent=parent.parent) if(['atmosphere','fireflies'].includes(parent.name)) return;
     pickables.push(object);
   });
-  syncUI(); needsRender = true;
+  syncUI(); needsRender = shadowsDirty = true;
 }
 function size() {
   if(!config) return;
@@ -204,7 +206,9 @@ function size() {
   const distance = 30;
   camera.position.set(Math.sin(c.azimuth)*Math.cos(c.elevation),Math.sin(c.elevation),Math.cos(c.azimuth)*Math.cos(c.elevation)).multiplyScalar(distance).add(target);
   camera.lookAt(target); camera.updateProjectionMatrix();
-  renderer.setSize(width,height); syncUI(); needsRender = true;
+  // Resizing the canvas reallocates its drawing buffer: only do it when the viewport really changes, not on every drag step.
+  if(viewport !== `${width}x${height}`) {renderer.setSize(width,height); viewport = `${width}x${height}`;}
+  syncUI(); needsRender = true;
 }
 function adopt(value) {
   validateConfig(value);
@@ -229,7 +233,7 @@ function adopt(value) {
   scene = nextScene; config = value; config.movement = movement; objects = nextObjects; materials = nextMaterials; walker = nextWalker;
   windMotion = nextWind; waterMotion = nextWater; swing = nextSwing; motionTime = 0;
   animated = [];
-  scene.traverse(object=>{if(object.userData.motion) animated.push({object,base:object.position.clone(),scale:object.scale.clone(),phase:object.userData.phase ?? 0,type:object.userData.motion});});
+  scene.traverse(object=>{if(object.userData.motion) animated.push({object,y:object.position.y,phase:object.userData.phase ?? 0,type:object.userData.motion});});
   buildDots();
   if(reducedMotion.matches) config.settings.motion = false;
   apply(); size();
@@ -291,7 +295,7 @@ function placeOverlays() {
     marker.style.left = `${(projectedFoot.x*.5+.5)*w}px`;marker.style.top = `${(-projectedFoot.y*.5+.5)*h}px`;
   }
 }
-function render() { scene.updateMatrixWorld(); renderer.render(scene,camera); placeOverlays(); needsRender=false; }
+function render() { scene.updateMatrixWorld(); renderer.shadowMap.needsUpdate = shadowsDirty; renderer.render(scene,camera); placeOverlays(); needsRender = shadowsDirty = false; }
 function sceneHit(event) {
   const rect=host.getBoundingClientRect();
   pointer.set((event.clientX-rect.left)/rect.width*2-1,-(event.clientY-rect.top)/rect.height*2+1);
@@ -332,7 +336,7 @@ function closeMenu(restoreFocus=true) {
 characterTarget.addEventListener('click',()=>{if(actionMenu.hidden)openMenu('avatar');else closeMenu();});
 $('#ride-action').addEventListener('click',()=>{
   closeMenu();
-  if(walker.ride) {walker.dismount();save();needsRender=true;return;}
+  if(walker.ride) {walker.dismount();save();needsRender=shadowsDirty=true;return;}
   const stand=swing.approach(point=>Number.isFinite(walker.heightAt(point.x,point.z)),objects.avatar.getWorldPosition(worldPosition));
   if(!stand) {notice('Ayunan belum bisa dijangkau.');return;}
   if(walker.goTo(stand.point,()=>{walker.mount(swing,stand.side);needsRender=true;})) needsRender=true;
@@ -341,7 +345,7 @@ poseToggle.addEventListener('click',()=>{
   showPoses(poseOptions.hidden);
   if(!poseOptions.hidden) $('#pose-options [aria-checked="true"]').focus();
 });
-for(const button of all('[data-pose]')) button.addEventListener('click',()=>{walker.setPose(button.dataset.pose);showPoses(true);needsRender=true;});
+for(const button of all('[data-pose]')) button.addEventListener('click',()=>{walker.setPose(button.dataset.pose);showPoses(true);needsRender=shadowsDirty=true;});
 actionMenu.addEventListener('keydown',event=>{
   const items=menuItems(),i=items.indexOf(document.activeElement);
   if(event.key==='Tab') {setTimeout(()=>closeMenu(false));return;}
@@ -386,7 +390,7 @@ document.addEventListener('keydown',event=>{
   if(walker.hold(event.code,true))event.preventDefault();
 });
 document.addEventListener('keyup',event=>{if(walker?.hold(event.code,false))event.preventDefault();});
-function stopWalking(){walker?.stop();needsRender=true;}
+function stopWalking(){walker?.stop();needsRender=shadowsDirty=true;}
 window.addEventListener('blur',stopWalking);
 window.addEventListener('pagehide',stopWalking);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stopWalking();});
@@ -442,19 +446,13 @@ function animate(time) {
   const elapsed=Math.min((time-previous)*.001,.25),dt=Math.min(elapsed,.05);previous=time;
   const motion=config.settings.motion&&!reducedMotion.matches;
   if(motion) swing?.step(elapsed); // before the walker, so a rider follows this frame's seat
-  if(walker.update(dt,config.camera.azimuth,reducedMotion.matches))needsRender=true;
+  if(walker.update(dt,config.camera.azimuth,reducedMotion.matches))needsRender=shadowsDirty=true;
   if(motion) {
     motionTime += elapsed;
     windMotion?.step(elapsed); waterMotion?.step(elapsed);
-    for(const entry of animated) {
-      const t=motionTime+entry.phase,{object,base}=entry;
-      if(entry.type==='firefly') {
-        // Fireflies wander slowly around their spot and blink.
-        object.position.set(base.x+Math.sin(t*.37+entry.phase*1.3)*.45,base.y+Math.sin(t*.9)*.16,base.z+Math.cos(t*.29+entry.phase*.7)*.45);
-        object.scale.copy(entry.scale).multiplyScalar(.6+.5*Math.max(0,Math.sin(t*1.7+entry.phase*2.3)));
-      } else if(entry.type==='mist') object.position.y=base.y+Math.sin(motionTime*1.3+entry.phase)*.045;
-    }
+    for(const entry of animated){if(entry.type==='firefly')entry.object.position.y=entry.y+Math.sin(motionTime*.45+entry.phase)*.13;else if(entry.type==='mist')entry.object.position.y=entry.y+Math.sin(motionTime*1.3+entry.phase)*.045;}
     needsRender=true;
+    if(++shadowTick%5===0) shadowsDirty=true; // swaying canopy shadows at ~6 Hz
   }
   if(needsRender)render();
 }
