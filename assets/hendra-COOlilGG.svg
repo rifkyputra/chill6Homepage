@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-label="Pak Hendra">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a1418"/><stop offset="1" stop-color="#40161e"/></linearGradient></defs>
+<rect width="120" height="120" fill="url(#bg)"/>
+<path d="M12 120 C14 96 32 86 60 86 C88 86 106 96 108 120 Z" fill="#eef0f3"/>
+<path d="M48 88 L60 104 L72 88 L68 86 L60 96 L52 86 Z" fill="#5f86b8"/>
+<path d="M48 88 L40 120 M72 88 L80 120" stroke="#c9ced8" stroke-width="2"/>
+<path d="M58 98 L62 98 L63 118 L57 118 Z" fill="#7a1f2b"/>
+<rect x="82" y="100" width="12" height="3" rx="1" fill="#3a6ea5"/>
+<rect x="52" y="72" width="16" height="18" fill="#a06b44"/>
+<ellipse cx="60" cy="56" rx="20" ry="23" fill="#c48b60"/>
+<ellipse cx="40.5" cy="58" rx="3.5" ry="5" fill="#c48b60"/><ellipse cx="79.5" cy="58" rx="3.5" ry="5" fill="#c48b60"/>
+<path d="M47 56 q4 -3 8 0 M65 56 q4 -3 8 0" stroke="#1d1410" stroke-width="2" fill="none" stroke-linecap="round"/>
+<path d="M46 50 q5 -3 10 -1 M64 49 q5 -2 10 1" stroke="#2a1a12" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+<path d="M60 59 q-2 6 1 7" stroke="#a06b44" stroke-width="1.4" fill="none" stroke-linecap="round"/>
+<path d="M54 73 q6 3 12 -2" stroke="#6a2f25" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+<ellipse cx="48" cy="66" rx="4" ry="2.2" fill="#e07a6a" fill-opacity=".18"/><ellipse cx="72" cy="66" rx="4" ry="2.2" fill="#e07a6a" fill-opacity=".18"/>
+<path d="M51 68 q9 -4 18 0 q-3 3 -9 2 q-6 1 -9 -2 Z" fill="#2a2420"/>
+<rect x="43.5" y="50.5" width="14" height="10" rx="2" fill="#bcd6ff" fill-opacity=".12" stroke="#111" stroke-width="1.8"/>
+<rect x="62.5" y="50.5" width="14" height="10" rx="2" fill="#bcd6ff" fill-opacity=".12" stroke="#111" stroke-width="1.8"/>
+<path d="M57.5 55 h5" stroke="#111" stroke-width="1.8"/>
+<path d="M40 50 C38 38 44 32 50 31 C46 36 44 42 44 48 Z M80 50 C82 38 76 32 70 31 C74 36 76 42 76 48 Z" fill="#4a4440"/>
+<path d="M44 36 C50 30 70 30 76 36 C70 33 50 33 44 36 Z" fill="#6a625c" fill-opacity=".7"/>
+</svg>
