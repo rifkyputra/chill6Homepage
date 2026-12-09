@@ -23,6 +23,8 @@ function env(media = bucket): Env {
   return {
     DB: rt.db,
     MEDIA: media,
+    // Cleanup never touches rooms.
+    ISLAND_ROOM: undefined as unknown as DurableObjectNamespace,
     BETTER_AUTH_SECRET: "",
     BETTER_AUTH_URL: "",
     ALLOWED_ORIGIN: "",

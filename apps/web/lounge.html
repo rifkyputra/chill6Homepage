@@ -24,6 +24,8 @@
 <symbol id="i-book" viewBox="0 0 24 24"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5ZM5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3M9 7h6"/></symbol>
 <symbol id="i-pose" viewBox="0 0 24 24"><circle cx="12" cy="4.5" r="2"/><path d="m5 6 7 3.5L19 6M12 9.5V15l-3 6M12 15l3 6"/></symbol>
 <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+<symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4Z"/></symbol>
+<symbol id="i-send" viewBox="0 0 24 24"><path d="m4 12 16-8-6 16-2-6Z"/></symbol>
 <symbol id="i-swing" viewBox="0 0 24 24"><path d="M3 21 6 3h12l3 18M9 3v11M15 3v11M7 14h10"/></symbol>
 </defs></svg>
 <main id="lounge" aria-label="Lounge Chill6">
@@ -34,13 +36,10 @@
 </header>
 <div class="world-info"><svg><use href="#i-leaf"/></svg><span id="world-name">Taman senja</span><span class="info-divider"></span><span class="private-label">Personal island</span></div>
 <button id="open-settings" class="gear-button" aria-label="Buka pengaturan pulau" aria-haspopup="dialog"><svg><use href="#i-gear"/></svg><span>Pengaturan</span></button>
+<button id="open-chat" class="chat-button" aria-label="Buka chat pulau" aria-controls="chat" aria-expanded="false" hidden><svg><use href="#i-chat"/></svg><span>Chat</span><b id="chat-count" hidden>0</b></button>
+<section id="chat" class="chat-box" aria-labelledby="chat-title" hidden><div class="chat-top"><h2 id="chat-title">Chat pulau</h2><button id="close-chat" class="icon-button" aria-label="Tutup chat"><svg><use href="#i-x"/></svg></button></div><ol id="chat-log" aria-live="polite"></ol><p class="chat-note">Hanya untuk yang ada di pulau ini. Tidak disimpan.</p><form id="chat-form"><input id="chat-input" maxlength="300" autocomplete="off" aria-label="Tulis pesan" placeholder="Tulis pesan…"><button class="primary" aria-label="Kirim"><svg><use href="#i-send"/></svg></button></form></section>
 <button id="character-target" aria-label="Buka aksi karakter" aria-haspopup="menu" aria-controls="action-list" aria-expanded="false"><span>Aksi</span></button>
-<div id="action-menu" hidden><p id="action-title">Kamu</p><div id="action-list" role="menu" aria-labelledby="action-title">
-<a role="menuitem" data-action="journal" href="/jurnal"><svg><use href="#i-book"/></svg>Journal</a>
-<button id="pose-toggle" role="menuitem" data-action="pose" aria-haspopup="menu" aria-expanded="false" aria-controls="pose-options"><svg><use href="#i-pose"/></svg>Pose<svg class="chevron"><use href="#i-chevron"/></svg></button>
-<button id="ride-action" role="menuitem" data-action="ride"><svg><use href="#i-swing"/></svg><span id="ride-label">Berayun</span></button>
-<div id="pose-options" role="group" aria-label="Pilih pose" hidden><button role="menuitemradio" data-pose="stand" aria-checked="true">Berdiri<svg><use href="#i-check"/></svg></button><button role="menuitemradio" data-pose="wave" aria-checked="false">Salam<svg><use href="#i-check"/></svg></button><button role="menuitemradio" data-pose="open" aria-checked="false">Rentangkan tangan<svg><use href="#i-check"/></svg></button></div>
-</div></div>
+<div id="action-menu" hidden><p id="action-title">Kamu</p><div id="action-list" role="menu" aria-labelledby="action-title"></div></div>
 <div id="character-name" aria-hidden="true"><span class="dot"></span>Kamu<small>Klik untuk aksi</small></div>
 <div id="walk-target" aria-hidden="true" hidden></div>
 <div class="game-bottom">
@@ -53,7 +52,7 @@
 </main>
 <dialog id="settings" aria-labelledby="settings-title">
 <div class="settings-top"><div><span class="eyebrow">Lounge settings</span><h1 id="settings-title">Atur pulaumu.</h1></div><button id="close-settings" class="icon-button" aria-label="Tutup pengaturan"><svg><use href="#i-x"/></svg></button></div>
-<div role="tablist" aria-label="Kategori pengaturan" class="tabs"><button id="tab-island" role="tab" aria-selected="true" aria-controls="panel-island" tabindex="0">Pulau</button><button id="tab-avatar" role="tab" aria-selected="false" aria-controls="panel-avatar" tabindex="-1">Karakter</button><button id="tab-json" role="tab" aria-selected="false" aria-controls="panel-json" tabindex="-1">Data JSON</button></div>
+<div role="tablist" aria-label="Kategori pengaturan" class="tabs"><button id="tab-island" role="tab" aria-selected="true" aria-controls="panel-island" tabindex="0">Pulau</button><button id="tab-avatar" role="tab" aria-selected="false" aria-controls="panel-avatar" tabindex="-1">Karakter</button><button id="tab-json" role="tab" aria-selected="false" aria-controls="panel-json" tabindex="-1">Data JSON</button><button id="tab-friends" role="tab" aria-selected="false" aria-controls="panel-friends" tabindex="-1">Teman</button></div>
 <div class="settings-content">
 <section id="panel-island" role="tabpanel" aria-labelledby="tab-island">
 <div id="island-update" hidden><p class="settings-note">Pulau dengan cahaya lembut, angin, dan air mengalir tersedia. Karakter, suasana, dan pilihan dekorasi tetap; tata letak, posisi karakter, dan kamera diganti.</p><button id="update-island" class="secondary">Gunakan layout terbaru</button></div>
@@ -70,6 +69,16 @@
 <p class="control-label">Warna outfit</p><div class="swatches" role="group" aria-label="Warna outfit"><button data-outfit="#e7b658" style="--swatch:#e7b658" aria-label="Outfit madu" aria-pressed="true"></button><button data-outfit="#779a87" style="--swatch:#779a87" aria-label="Outfit sage" aria-pressed="false"></button><button data-outfit="#ce858d" style="--swatch:#ce858d" aria-label="Outfit rose" aria-pressed="false"></button><button data-outfit="#7f9ec7" style="--swatch:#7f9ec7" aria-label="Outfit biru" aria-pressed="false"></button></div>
 <p class="control-label">Warna kulit</p><div class="swatches" role="group" aria-label="Warna kulit"><button data-skin="#e6b78b" style="--swatch:#e6b78b" aria-label="Kulit terang" aria-pressed="true"></button><button data-skin="#bf875f" style="--swatch:#bf875f" aria-label="Kulit medium" aria-pressed="false"></button><button data-skin="#885b43" style="--swatch:#885b43" aria-label="Kulit gelap" aria-pressed="false"></button></div>
 <div class="switch-row"><label for="hat">Pakai topi</label><input id="hat" type="checkbox" role="switch" checked></div><p class="settings-note">Gender, outfit, dan warna kulit disimpan bersama konfigurasi pulau. Klik karakter di pulau untuk membuka Jurnal Chill6 atau memilih pose.</p>
+</section>
+<section id="panel-friends" role="tabpanel" aria-labelledby="tab-friends" hidden>
+<div id="friends-out"><p class="json-title">Berkunjung ke pulau teman.</p><p class="settings-note">Masuk dulu dengan akun Jurnal untuk mengundang teman ke pulaumu dan mengunjungi pulau mereka.</p><a class="primary" href="/jurnal">Masuk di Jurnal</a></div>
+<div id="friends-in" hidden>
+<p class="control-label">Kamu <strong id="friends-me"></strong> · <span id="friends-where"></span></p><button id="friends-home" class="secondary" hidden>Pulang ke pulauku</button>
+<p id="friends-status" class="settings-note" role="status" aria-live="polite"></p><ul id="friends-here" class="friend-list" aria-label="Di pulau ini"></ul>
+<p class="control-label">Undang ke pulaumu</p><form id="guest-form" class="guest-form"><input id="guest-username" autocomplete="off" aria-label="Username teman" placeholder="username teman"><button class="secondary small">Undang</button></form>
+<ul id="guest-list" class="friend-list" aria-label="Tamu pulaumu"></ul><p id="guest-empty" class="settings-note">Belum ada tamu. Maksimal 5 orang bisa berada di pulaumu sekaligus.</p>
+<p class="control-label">Pulau teman</p><ul id="visit-list" class="friend-list" aria-label="Pulau yang bisa kamu kunjungi"></ul><p id="visit-empty" class="settings-note">Belum ada yang mengundangmu.</p>
+</div>
 </section>
 <section id="panel-json" role="tabpanel" aria-labelledby="tab-json" hidden>
 <p class="json-title">Satu file, seluruh pulau.</p><p class="settings-note">Scene 3D, geometri, material, posisi objek, pencahayaan, karakter, dekorasi, dan kamera tersimpan dalam JSON. Posisi terakhir karakter dan pengaturan geraknya ikut tersimpan. Tidak memuat tulisan Journal atau data login.</p>

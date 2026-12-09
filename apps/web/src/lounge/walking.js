@@ -11,7 +11,7 @@ export const POSES = new Map([
   ['open',{'arm-left':-1.4,'arm-right':1.4}],
 ]);
 
-function prepareRig(avatar) {
+export function prepareRig(avatar) {
   const joints = {};
   for(const [side,sign] of [['left',-1],['right',1]])for(const limb of ['leg','arm']) {
     const name=`walk-${limb}-${side}`;
@@ -34,7 +34,6 @@ export class AvatarWalker {
     this.scene=scene;this.avatar=avatar;this.settings=settings;this.onStop=onStop;this.onReject=onReject;
     this.joints=prepareRig(avatar);this.keys=new Set();this.route=[];this.moving=false;this.phase=0;this.pose='stand';
     this.ride=null;this.arrive=null;this.hip=this.joints['leg-left'].position.y;
-    this.matrix=new THREE.Matrix4();this.offset=new THREE.Matrix4();this.scaleOut=new THREE.Vector3();
     this.baseY=avatar.position.y;this.surfaces=[];this.obstacles=[];this.water=[];this.bridges=[];
     this.ray=new THREE.Raycaster();this.ray.ray.direction.set(0,-1,0);
     this.position=new THREE.Vector3();this.candidate=new THREE.Vector3();this.local=new THREE.Vector3();
@@ -49,13 +48,7 @@ export class AvatarWalker {
   // The chosen pose is transient: snapshots use restPose, and it lasts until the avatar walks.
   applyPose() {
     this.restPose();
-    if(this.ride) {
-      this.ride.swing.seatMatrix(this.ride.side,this.matrix).multiply(this.offset.makeScale(this.avatar.scale.x,this.avatar.scale.y,this.avatar.scale.z)).multiply(this.offset.makeTranslation(0,-this.hip,0));
-      this.matrix.premultiply(this.offset.copy(this.avatar.parent.matrixWorld).invert()).decompose(this.avatar.position,this.avatar.quaternion,this.scaleOut);
-      this.joints['leg-left'].rotation.x=this.joints['leg-right'].rotation.x=-1.45;
-      this.joints['arm-left'].rotation.x=this.joints['arm-right'].rotation.x=-2.7;
-      return;
-    }
+    if(this.ride){this.ride.swing.seat(this.avatar,this.joints,this.hip,this.ride.side);return;}
     for(const [joint,z] of Object.entries(POSES.get(this.pose)))this.joints[joint].rotation.z=z;
   }
   setPose(name) {

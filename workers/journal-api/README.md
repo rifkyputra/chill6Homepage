@@ -11,6 +11,7 @@ Product/privacy contract: [approved design](../../docs/superpowers/specs/2026-12
 - `entries`: author-private drafts, explicit publishing, revision CAS, document V1, timeline, SQL-authorized FTS5 search and bounded calendar counts.
 - `media`: entry-owned images, upload claims, authorized streaming and recoverable cleanup. R2 keys never leave the backend.
 - `preferences`: viewer theme, independent of authored document style.
+- `lounge`: island guest lists, private island snapshots and the `IslandRoom` Durable Object (one per owner, hibernating WebSockets). Every interactable, action, effect and limit comes from [`shared/lounge-rules.json`](../../shared/lounge-rules.json), imported at build time; the server only knows the generic effects. Contract: [Lounge multiplayer design](../../docs/superpowers/specs/2026-12-09-lounge-multiplayer-design.md).
 - `http`: bounded input, exact-origin CORS, errors and shared D1 abuse counters. No generic repository or remote-service abstraction.
 
 Authorization is present in the final SQL statement, not only an earlier lookup. Multi-statement invitation acceptance uses a D1 batch: a constraint failure rolls back; the immediate membership insert is also guarded by `changes()=1` because a zero-row UPDATE is not an error.
@@ -32,6 +33,8 @@ npm run smoke
 Development-tool patch overrides keep Miniflare's pinned `sharp`, `undici` and `ws` dependencies on security-fixed releases. Esbuild is pinned to 0.28.2. Remove the overrides only when the upstream lock resolves equivalent patched versions and the real-runtime checks still pass; do not apply the audit tool's suggested downgrade of `cf`.
 
 `smoke` starts an isolated local runtime and calls its actual TCP HTTP listener. Three synthetic users register with random passwords, sign out and sign back in through the real Better Auth handler. It refuses a non-loopback listener. It covers private/shared books, targeted invitations, draft privacy, image upload/publication, search, concurrent edits, membership removal, session revocation and the actual scheduled cleanup handler. When `BB_THREAD_STORAGE` is set, results are saved as `journal-smoke.json`; passwords, cookies and invite tokens are never printed.
+
+`npm run dev:lounge` is a local full-stack backend for the Lounge browser work: the bundled Worker in workerd on `127.0.0.1:8787` (refuses any non-loopback listener) with all migrations, private R2 and the room Durable Object, persisted in a fresh temporary directory per start. The allowed browser origin is `ALLOWED_ORIGIN` (default `http://localhost:3017`); run Vite on that origin with `VITE_JOURNAL_API_URL=http://localhost:8787`. Use `localhost`, not `127.0.0.1`, in the browser so the Lax session cookie is same-site. It uses the test signing secret and is never a deployment.
 
 Path-scoped CI runs install, types, tests, build and HTTP smoke without deployment credentials. It never deploys. The existing frontend workflow is unchanged.
 
@@ -67,6 +70,13 @@ JSON is at most 300 KiB before parsing; auth bodies at most 32 KiB. Unknown JSON
 | PUT | `/v1/media/:id/content` | Raw JPEG/PNG/WebP body; matching Content-Type, maximum 10 MiB |
 | GET/HEAD | `/v1/media/:id/content` | Authorized image stream; single byte range and conditional HTTP supported |
 | DELETE | `/v1/media/:id` | Author marks an unreferenced asset for cleanup; a saved reference returns 409 |
+| GET | `/v1/lounge/guests` | Your island's guests `{items:[{username,addedAt}]}`, newest first, at most 50 |
+| POST | `/v1/lounge/guests` | Strict `{username}` of an existing account, not yourself; 201 new, 200 already a guest; 404 `USER_NOT_FOUND`; 409 `GUEST_LIMIT` above 50 |
+| DELETE | `/v1/lounge/guests/:username` | Removes the guest from your own list and disconnects them from your room; repeatable, 204 |
+| GET | `/v1/lounge/visits` | Islands you may visit `{items:[{owner,updatedAt}]}` (`updatedAt` null without a snapshot), newest 100 |
+| PUT | `/v1/lounge/island` | `Content-Type: application/gzip` body; at most 1 MiB compressed and 6 MiB inflated (413), UTF-8 JSON object with `format:"chill6.lounge"` (else 400); returns `{updatedAt,byteSize}` |
+| GET | `/v1/lounge/islands/:owner` | The owner's gzip snapshot as stored (`application/gzip`), for the owner or a current guest; otherwise or without a snapshot 404 |
+| GET | `/v1/lounge/islands/:owner/room` | WebSocket upgrade: exact `Origin` (403), session (401), owner or current guest (404), `Upgrade: websocket` (426) |
 
 Create book/entry IDs are client UUIDs. A retry returns the existing permitted resource without overwriting it (200 instead of 201); another user's or tombstoned ID is a generic conflict. A personal-book create with a different new ID returns the existing live personal book.
 
@@ -81,6 +91,16 @@ Invites are 256-bit random tokens, stored only as SHA-256 digests, single-use, s
 Usernames are trimmed/lowercased, ASCII letters/digits/underscore, 3–30 characters, unique and immutable. Passwords are 12–128 characters and hashed by Better Auth's built-in scrypt implementation; no custom or weakened hashing. Registration supplies Better Auth's required email field internally as `<username>@journal.invalid`, with `emailVerified=false`. It is not a contact address or identity proof. Public email/social registration, email login, username changes, self-deletion and email/password-reset routes are unavailable. **There is no self-service forgotten-password recovery in this username-only mode; users must retain their password.** A signed-in user can change it with the current password.
 
 Migration `0007_username_auth.sql` adds the unique/immutable username and renames the invitation target. It revokes old pending email invitations rather than reinterpreting them. Staging had zero users/invitations before this migration; no legacy accounts required migration.
+
+## Lounge
+
+Guests are rows keyed by owner and guest user id (`0008_lounge.sql`, FKs to `user`, owner ≠ guest). The guest cap, existence and self checks are in the inserting statement; snapshot reads, visits and room access use one SQL predicate (owner or listed guest). Snapshots are stored in the private `MEDIA` bucket under `lounge/`, one object per owner, overwritten on upload; keys never leave the backend. The server checks only the gzip/JSON envelope and `format`; browsers validate the scene. Guest and upload writes share the 60 writes/minute allowance.
+
+The Worker authenticates, checks the exact Origin on the upgrade (cross-site WebSocket hijacking) and access in SQL, then forwards the upgrade to the owner's `IslandRoom` (`idFromName(owner user id)`) with the actor's id, username and role. The room re-checks guest rows after accepting, so a removal racing a connect still disconnects. Messages are JSON text, at most 4 KiB; `t` names the type.
+
+Client → room: `hello {look:{gender:"male"|"female",outfit:"#rrggbb",skin:"#rrggbb",hat:boolean}}` (first and only once), `presence {p:[x,y,z],yaw,moving}` (finite, within ±100, at most `presencePerSecond` per second), `act {action,target?,value?}`, `release {}`, `chat {text}` (trimmed, 1–`chatLength` code points, one per second). Room → client: `welcome {you,owner,players:[{id,username,role,look,presence,state,occupying}],objects:{[target]:{occupants,state}},chat:[{id,username,text,at}]}`, `join {player}`, `leave {id}`, `presence {id,p,yaw,moving}` (to others), `player {id,state}`, `emote {id,action,target}`, `objects {target,occupants,state}`, `chat {id,username,text,at}`, `denied {action,target,reason:"full"|"forbidden"|"invalid"}` (to the actor) and `bye {reason}` before a close: `full` (more than `limits.players` users), `replaced` (same user connected again), `removed` (guest removed) or `abuse` (close code 1008). Ids are user ids; `owner` is the owner's username.
+
+`act` resolves the action and the `<type>:<objectUuid>` target through the registry. Effects: `presence` sets the action's `field` on your player to a key of `values`; `emote` is relayed to everyone and never kept; `occupy` claims one of the type's `slots` (one slot per player, released by `release`, another occupy, leaving or replacement); `state` sets a field declared in the type's `state` with action `type` `boolean`, `enum` (`values`) or `number` (`min`/`max`), allowed for `who:"owner"` or `"guest"` (anyone in the room). Only `persist:true` state is written to the room's SQLite storage; other state, chat (last `chatHistory` lines) and rate meters are memory only and are cleared when the room empties. `local` and unknown actions are `invalid`. Distinct targets with state or occupants are capped at `limits.objects` (`full`). Acts and releases are limited to 10 per second per user. Malformed, oversized, binary, early or over-rate messages are dropped; more than 20 drops in 10 seconds closes the socket.
 
 ## Document V1
 
@@ -116,6 +136,8 @@ D1 remains a single writer. Storage ceilings and any load targets must be valida
 | production | `chill6-journal-api` | `chill6-journal` | `chill6-journal-private` | `https://journal-api.chill6.space` |
 
 The configured browser origin is exactly `https://chill6.space`. `workers.dev` is disabled. No public R2 domain/r2.dev access should be enabled. Invocation logs and traces are disabled; query strings are redacted. Application error logs contain only a generated request ID and stable code, never journal text, email, cookies, tokens, raw requests or exceptions.
+
+Each environment also declares the `IslandRoom` Durable Object class with SQLite storage (`exports` in `cloudflare.config.ts`) and binds it as `ISLAND_ROOM`. Apply `0008_lounge.sql` before deploying a Worker that serves the Lounge routes.
 
 Required secret: `BETTER_AUTH_SECRET` (cryptographically random, at least 32 characters). Keep its value in a private credential store, never repository files or command arguments. Username/password mode requires no Google client or email-provider credentials.
 

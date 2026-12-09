@@ -4,7 +4,14 @@ export async function readBytes(request: Request, limit: number) {
   if (claimed && Number(claimed) > limit)
     throw new AppError("PAYLOAD_TOO_LARGE", 413, "Ukuran terlalu besar.");
   if (!request.body) return new Uint8Array();
-  const reader = request.body.getReader();
+  return readStream(request.body, limit);
+}
+// Limits apply to bytes actually read, never a declared length.
+export async function readStream(
+  stream: ReadableStream<Uint8Array>,
+  limit: number,
+) {
+  const reader = stream.getReader();
   const chunks: Uint8Array[] = [];
   let length = 0;
   try {

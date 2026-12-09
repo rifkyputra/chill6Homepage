@@ -2,6 +2,7 @@ import { build } from "esbuild";
 import { Miniflare } from "miniflare";
 import { readFile, readdir } from "node:fs/promises";
 import { createHmac, randomUUID } from "node:crypto";
+import { join } from "node:path";
 
 export const secret = "isolated-test-secret-never-use-in-production-000000";
 export const origin = "http://localhost:3001";
@@ -25,7 +26,18 @@ export interface Runtime {
   ): Promise<Response>;
   close(): Promise<void>;
 }
-export async function runtime(): Promise<Runtime> {
+export interface RuntimeOptions {
+  /** Replaces shared/lounge-rules.json in the bundle, to exercise registry-driven effects. */
+  loungeRules?: unknown;
+  origin?: string;
+  authUrl?: string;
+  host?: string;
+  port?: number;
+  /** Persists D1, R2 and Durable Objects under this directory instead of memory. */
+  persistRoot?: string;
+}
+export async function runtime(options: RuntimeOptions = {}): Promise<Runtime> {
+  const rules = options.loungeRules;
   const bundled = await build({
     entryPoints: ["src/index.ts"],
     bundle: true,
@@ -35,19 +47,41 @@ export async function runtime(): Promise<Runtime> {
     target: "es2022",
     conditions: ["workerd", "worker", "browser"],
     external: ["node:*", "cloudflare:*"],
+    plugins: rules
+      ? [
+          {
+            name: "lounge-rules",
+            setup(plugin) {
+              plugin.onLoad({ filter: /lounge-rules\.json$/ }, () => ({
+                contents: JSON.stringify(rules),
+                loader: "json",
+              }));
+            },
+          },
+        ]
+      : [],
   });
+  const root = options.persistRoot;
   const mf = new Miniflare({
     unsafeTriggerHandlers: true,
     modules: true,
     script: bundled.outputFiles[0].text,
     compatibilityDate: "2026-07-01",
     compatibilityFlags: ["nodejs_compat"],
+    host: options.host,
+    port: options.port,
     d1Databases: ["DB"],
     r2Buckets: ["MEDIA"],
+    durableObjects: { ISLAND_ROOM: { className: "IslandRoom", useSQLite: true } },
+    ...(root && {
+      d1Persist: join(root, "d1"),
+      r2Persist: join(root, "r2"),
+      durableObjectsPersist: join(root, "do"),
+    }),
     bindings: {
       BETTER_AUTH_SECRET: secret,
-      BETTER_AUTH_URL: "http://localhost",
-      ALLOWED_ORIGIN: origin,
+      BETTER_AUTH_URL: options.authUrl ?? "http://localhost",
+      ALLOWED_ORIGIN: options.origin ?? origin,
     },
   });
   // Miniflare and Workers publish separate structural binding types.

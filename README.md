@@ -37,7 +37,10 @@ Use click/tap or WASD/arrow keys to walk, drag to orbit, and click the avatar fo
 action menu: Journal opens the existing private Journal, and Pose picks a pose that lasts
 until the avatar walks. A small yellow dot marks the swing; click it (or the swing) and
 choose Berayun to sit and swing. The island has two moods, Senja and Malam; clouds drift
-around it. The in-game settings include gender, appearance,
+around it. With a Jurnal login, Pengaturan → Teman invites friends by username to visit your
+island (up to 5 people) and lists the islands you may visit; the chat button under
+Pengaturan opens the island chat. Interactables and actions are listed once in
+`shared/lounge-rules.json` and implemented as plugins in `apps/web/src/lounge/actions/`. The in-game settings include gender, appearance,
 island atmosphere, and full-scene JSON import/export.
 The enlarged default island follows a shared elevation map: a northwest ridge,
 a level cabin shelf, a lower meadow, and an eastern spring–pond–outlet watershed.

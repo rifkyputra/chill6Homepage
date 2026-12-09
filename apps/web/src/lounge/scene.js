@@ -1,7 +1,11 @@
 import '@fontsource-variable/geist';
 import * as THREE from 'three';
 import {AvatarWalker} from './walking.js';
-import {Swing} from './swing.js';
+import {rules,tag,actionsFor} from './interactables.js';
+import {plugins} from './actions/index.js';
+import {createMultiplayer} from './multiplayer.js';
+import {createChat} from './chat.js';
+import {createFriends} from './friends.js';
 import {WindMotion} from './wind.js';
 import {WaterMotion} from './water.js';
 
@@ -14,15 +18,8 @@ const settingsDialog = $('#settings');
 const characterTarget = $('#character-target');
 const characterName = $('#character-name');
 const actionMenu = $('#action-menu');
-const poseToggle = $('#pose-toggle'), poseOptions = $('#pose-options');
-// Interactables, found by scene-object name. Living: people and pets; passive: furniture and plants.
-// Hover and click only react to entries with actions; the rest keep normal walking clicks.
-const interactables = new Map([
-  ['avatar',{category:'living',label:'Kamu',actions:['journal','pose']}],
-  ['bench',{category:'passive',label:'Bangku',actions:[]}],
-  ['swing',{category:'passive',label:'Ayunan',actions:['ride']}],
-  ['tree',{category:'passive',label:'Pohon',actions:[]}],
-]);
+// Interactables and their actions come from shared/lounge-rules.json; each action's browser behaviour is a plugin in actions/.
+// Plugins may attach a per-object controller (step/restore/apply/reset), such as the swing seat.
 const loader = new THREE.ObjectLoader();
 const requiredObjects = ['island','terrain-grass','avatar','hat','body-male','body-female','hair-male','hair-female','cabin','water','flowers','lights','fireflies','hemisphere','sun','rim','porch-light'];
 const requiredMaterials = ['grass','grass-light','grass-dark','leaf','leaf-light','leaf-dark','outfit','skin','glow'];
@@ -32,7 +29,8 @@ let needsRender = true, noticeTimer, wheelTimer;
 // the avatar or swing, settings, and a few times a second for wind-swayed trees. Camera moves never need it.
 let shadowsDirty = true, shadowTick = 0, viewport = '';
 let windMotion, waterMotion, motionTime = 0;
-let swing = null, menuTarget = null, dots = [];
+let targets = [], targetOf = new Map(), controllers = new Map(), menuTarget = null, dots = [];
+let multiplayer = null, homeConfig = null; // homeConfig is your own island, kept aside while you visit a friend's
 
 function notice(message) {
   clearTimeout(noticeTimer);
@@ -124,20 +122,24 @@ function disposeScene(oldScene) {
   for(const mat of mats) mat.dispose();
 }
 function restoreMotion() {
-  windMotion?.restore(); swing?.restore();
+  windMotion?.restore(); for(const controller of controllers.values()) controller.restore?.();
   for(const entry of animated) entry.object.position.y = entry.y;
 }
 function snapshot() {
   restoreMotion();
   walker?.restPose();
+  const reattach = multiplayer?.detach() ?? (() => {});
   scene.updateMatrixWorld(true);
   config.scene = scene.toJSON();
-  swing?.apply(); walker?.applyPose();
+  reattach();
+  for(const controller of controllers.values()) controller.apply?.();
+  walker?.applyPose();
   needsRender = true;
   return JSON.stringify(config);
 }
 function save() {
   const json = snapshot();
+  if(multiplayer?.visiting()) return json; // a friend's island is never written to your browser storage
   $('#config-size').textContent = `${Math.round(new Blob([json]).size/1024)} KB · scene lengkap · versi 2`;
   try {
     localStorage.setItem(storageKey,json);
@@ -183,7 +185,7 @@ function apply() {
   for(const gender of ['male','female']) for(const part of ['body','hair']) objects[`${part}-${gender}`].visible = settings.avatar.gender === gender;
   for(const [name,visible] of Object.entries(settings.decor)) objects[name].visible = visible;
   if(!settings.motion || reducedMotion.matches) {
-    windMotion?.reset(); waterMotion?.reset(); swing?.reset(); motionTime = 0; restoreMotion();
+    windMotion?.reset(); waterMotion?.reset(); for(const controller of controllers.values()) controller.reset?.(); motionTime = 0; restoreMotion();
   }
   renderer.toneMappingExposure = config.renderer.exposure;
   renderer.setPixelRatio(Math.min(devicePixelRatio,config.renderer.maxPixelRatio));
@@ -220,9 +222,8 @@ function adopt(value) {
   if(!requiredObjects.every(name=>nextObjects[name]) || !requiredMaterials.every(name=>nextMaterials.has(name))) {disposeScene(nextScene);throw new Error('Scene tidak dapat dimuat lengkap.');}
   const movement = value.movement ?? structuredClone(defaults.movement);
   for(const [name,visible] of Object.entries(value.settings.decor)) nextObjects[name].visible = visible;
-  let nextWalker, nextWind, nextWater, nextSwing;
+  let nextWalker, nextWind, nextWater;
   try {
-    nextSwing = Swing.find(nextScene);
     nextWalker = new AvatarWalker({scene:nextScene,avatar:nextObjects.avatar,settings:movement,onStop:save,onReject:notice});
     if(value.effects) {
       nextWind = new WindMotion(nextScene,value.effects.wind);
@@ -231,30 +232,51 @@ function adopt(value) {
   } catch(error) {nextWalker?.dispose();nextWater?.dispose();disposeScene(nextScene);throw error;}
   walker?.dispose();waterMotion?.dispose();disposeScene(scene);
   scene = nextScene; config = value; config.movement = movement; objects = nextObjects; materials = nextMaterials; walker = nextWalker;
-  windMotion = nextWind; waterMotion = nextWater; swing = nextSwing; motionTime = 0;
+  windMotion = nextWind; waterMotion = nextWater; motionTime = 0;
+  targets = tag(scene); targetOf = new Map(targets.map(target=>[target.object,target])); controllers = new Map();
+  for(const target of targets) for(const id of actionsFor(target.type,true)) {
+    const controller = plugins[id]?.attach?.(ctx,target);
+    if(controller) controllers.set(`${target.id}/${id}`,controller);
+  }
   animated = [];
   scene.traverse(object=>{if(object.userData.motion) animated.push({object,y:object.position.y,phase:object.userData.phase ?? 0,type:object.userData.motion});});
   buildDots();
   if(reducedMotion.matches) config.settings.motion = false;
   apply(); size();
+  multiplayer?.islandReady();
 }
-// Small dots mark the passive interactables that have actions; they are also their keyboard targets.
-const usable = name => Boolean(interactables.get(name)?.actions.length) && (name !== 'swing' || Boolean(swing));
+// Shared context for action plugins.
+const ctx = {
+  rules,
+  get walker() {return walker;},
+  controller: (target,action) => controllers.get(`${target.id}/${action}`),
+  avatarPosition: () => objects.avatar.getWorldPosition(new THREE.Vector3()),
+  notice, save: () => save(),
+  redraw() {needsRender = shadowsDirty = true;},
+  targets: () => targets,
+  targetById: id => targets.find(target => target.id === id) ?? null,
+  taken: target => multiplayer?.taken(target) ?? false,
+};
+const isSelf = target => target.object === objects.avatar;
+/** Actions a target offers: in the registry, with a plugin, and its controller attached when the plugin needs one. */
+const offers = target => actionsFor(target.type,isSelf(target)).filter(id => plugins[id] && (!plugins[id].attach || controllers.has(`${target.id}/${id}`)));
+/** Whether an offered action can be used right now; otherwise the plugin's reason, such as someone else on the swing. */
+const blocked = (target,id) => plugins[id].available?.(ctx,target) === false ? (plugins[id].unavailable?.(ctx,target) ?? 'tidak tersedia') : null;
+// Small dots mark the other interactables that have actions; they are also their keyboard targets.
 const dotBox = new THREE.Box3();
 function buildDots() {
   for(const dot of dots) dot.button.remove();
   dots = [];
   scene.updateMatrixWorld(true);
-  for(const [name,entry] of interactables) {
-    const object = scene.getObjectByName(name);
-    if(name === 'avatar' || !object || !usable(name)) continue;
+  for(const target of targets) {
+    if(isSelf(target) || !offers(target).length) continue;
     const button = document.createElement('button');
     button.className = 'object-dot'; button.hidden = true;
-    button.setAttribute('aria-label',`${entry.label}: buka aksi`); button.setAttribute('aria-haspopup','menu'); button.setAttribute('aria-controls','action-list'); button.setAttribute('aria-expanded','false');
-    button.addEventListener('click',()=>openMenu(name));
-    // At the top corner rather than the middle, so the character's name label never covers it.
-    dotBox.setFromObject(object);
-    dots.push({name,object,button,anchor:new THREE.Vector3(dotBox.max.x,dotBox.max.y+.2,(dotBox.min.z+dotBox.max.z)/2),x:0,y:0});
+    button.setAttribute('aria-label',`${rules.interactables[target.type].label}: buka aksi`); button.setAttribute('aria-haspopup','menu'); button.setAttribute('aria-controls','action-list'); button.setAttribute('aria-expanded','false');
+    button.addEventListener('click',()=>openMenu(target));
+    // At the top corner rather than the middle, so a name label never covers it.
+    dotBox.setFromObject(target.object);
+    dots.push({target,object:target.object,button,anchor:new THREE.Vector3(dotBox.max.x,dotBox.max.y+.2,(dotBox.min.z+dotBox.max.z)/2),x:0,y:0});
   }
   characterName.after(...dots.map(dot=>dot.button));
 }
@@ -284,8 +306,9 @@ function placeOverlays() {
     dot.button.style.left=`${dot.x}px`; dot.button.style.top=`${dot.y}px`;
     dot.button.hidden=!effectiveVisible(dot.object)||dot.x<0||dot.x>w||dot.y<0||dot.y>h;
   }
+  multiplayer?.place(camera,w,h);
   if(!actionMenu.hidden) {
-    const dot=dots.find(d=>d.name===menuTarget);
+    const dot=dots.find(d=>d.target===menuTarget);
     if(dot) placeMenu(dot.x,dot.y-16,32,32,w,h); else placeMenu(x,top,width,height,w,h);
   }
   const marker = $('#walk-target');
@@ -303,29 +326,61 @@ function sceneHit(event) {
   return raycaster.intersectObjects(pickables,false)[0];
 }
 function interactableAt(event) {
-  for(let node=sceneHit(event)?.object;node;node=node.parent) if(usable(node.name)) return node.name;
+  for(let node=sceneHit(event)?.object;node;node=node.parent) {
+    const target=targetOf.get(node);
+    if(target&&offers(target).length) return target;
+  }
   return null;
 }
 let menuOpener=null;
 const menuItems=()=>all('#action-menu [role^="menuitem"]').filter(item=>!item.closest('[hidden]'));
-function showPoses(open) {
-  poseOptions.hidden=!open;poseToggle.setAttribute('aria-expanded',String(open));
-  for(const button of all('[data-pose]'))button.setAttribute('aria-checked',String(button.dataset.pose===walker.pose));
-  placeOverlays();
+const svgNS='http://www.w3.org/2000/svg';
+function icon(name,className) {
+  const svg=document.createElementNS(svgNS,'svg'),use=document.createElementNS(svgNS,'use');
+  use.setAttribute('href',`#i-${name}`);svg.append(use);if(className)svg.setAttribute('class',className);
+  return svg;
 }
-function setExpanded(name) {
-  characterTarget.setAttribute('aria-expanded',String(name==='avatar'));
-  for(const dot of dots) dot.button.setAttribute('aria-expanded',String(name===dot.name));
+// The menu is built from the registry each time it opens: one item per available action,
+// and a radio submenu for actions with `values` (such as Pose).
+function buildMenu(target) {
+  const list=$('#action-list');list.replaceChildren();
+  for(const id of offers(target)) {
+    const action=rules.actions[id],plugin=plugins[id],reason=blocked(target,id),label=plugin.label?.(ctx,target) ?? action.label;
+    const item=document.createElement(plugin.href?'a':'button');
+    item.setAttribute('role','menuitem');item.dataset.action=id;item.id=`action-${id}`;
+    if(plugin.href) item.href=plugin.href;
+    const text=document.createElement('span');text.textContent=reason?`${label} · ${reason}`:label;
+    if(reason) {item.setAttribute('aria-disabled','true');item.append(icon(action.icon),text);list.append(item);continue;}
+    item.append(icon(action.icon),text);list.append(item);
+    if(action.values) {
+      const group=document.createElement('div');
+      group.id=`${id}-options`;group.setAttribute('role','group');group.setAttribute('aria-label',`Pilih ${label.toLowerCase()}`);group.hidden=true;
+      item.setAttribute('aria-haspopup','menu');item.setAttribute('aria-expanded','false');item.setAttribute('aria-controls',group.id);item.append(icon('chevron','chevron'));
+      const sync=()=>{for(const option of group.children)option.setAttribute('aria-checked',String(option.dataset.value===plugin.value?.(ctx,target)));};
+      for(const [value,valueLabel] of Object.entries(action.values)) {
+        const option=document.createElement('button');
+        option.setAttribute('role','menuitemradio');option.dataset.value=value;option.textContent=valueLabel;option.append(icon('check'));
+        option.addEventListener('click',()=>{plugin.run(ctx,target,value);sync();});
+        group.append(option);
+      }
+      item.addEventListener('click',()=>{
+        group.hidden=!group.hidden;item.setAttribute('aria-expanded',String(!group.hidden));sync();placeOverlays();
+        if(!group.hidden) group.querySelector('[aria-checked="true"]')?.focus();
+      });
+      list.append(group);
+    } else if(!plugin.href) item.addEventListener('click',()=>{closeMenu();plugin.run(ctx,target);});
+  }
 }
-function openMenu(name) {
+function setExpanded(target) {
+  characterTarget.setAttribute('aria-expanded',String(Boolean(target&&isSelf(target))));
+  for(const dot of dots) dot.button.setAttribute('aria-expanded',String(target===dot.target));
+}
+function openMenu(target) {
   stopWalking();
-  menuOpener=document.activeElement;menuTarget=name;
-  const entry=interactables.get(name);
-  $('#action-title').textContent=entry.label;
-  for(const item of all('#action-menu [data-action]'))item.hidden=!entry.actions.includes(item.dataset.action);
-  $('#ride-label').textContent=walker.ride?'Turun dari ayunan':'Berayun';
-  actionMenu.hidden=false;setExpanded(name);
-  showPoses(false);
+  menuOpener=document.activeElement;menuTarget=target;
+  $('#action-title').textContent=rules.interactables[target.type].label;
+  buildMenu(target);
+  actionMenu.hidden=false;setExpanded(target);placeOverlays();
   menuItems()[0]?.focus({preventScroll:true});
 }
 function closeMenu(restoreFocus=true) {
@@ -333,19 +388,7 @@ function closeMenu(restoreFocus=true) {
   actionMenu.hidden=true;menuTarget=null;setExpanded(null);
   if(restoreFocus) menuOpener?.focus({preventScroll:true});
 }
-characterTarget.addEventListener('click',()=>{if(actionMenu.hidden)openMenu('avatar');else closeMenu();});
-$('#ride-action').addEventListener('click',()=>{
-  closeMenu();
-  if(walker.ride) {walker.dismount();save();needsRender=shadowsDirty=true;return;}
-  const stand=swing.approach(point=>Number.isFinite(walker.heightAt(point.x,point.z)),objects.avatar.getWorldPosition(worldPosition));
-  if(!stand) {notice('Ayunan belum bisa dijangkau.');return;}
-  if(walker.goTo(stand.point,()=>{walker.mount(swing,stand.side);needsRender=true;})) needsRender=true;
-});
-poseToggle.addEventListener('click',()=>{
-  showPoses(poseOptions.hidden);
-  if(!poseOptions.hidden) $('#pose-options [aria-checked="true"]').focus();
-});
-for(const button of all('[data-pose]')) button.addEventListener('click',()=>{walker.setPose(button.dataset.pose);showPoses(true);needsRender=shadowsDirty=true;});
+characterTarget.addEventListener('click',()=>{if(actionMenu.hidden)openMenu(targetOf.get(objects.avatar));else closeMenu();});
 actionMenu.addEventListener('keydown',event=>{
   const items=menuItems(),i=items.indexOf(document.activeElement);
   if(event.key==='Tab') {setTimeout(()=>closeMenu(false));return;}
@@ -368,7 +411,7 @@ host.addEventListener('pointermove',event=>{
     if(Math.hypot(dx,dy)>6) gesture.moved=true;
     if(gesture.moved){config.camera.azimuth=gesture.azimuth-dx*.006;config.camera.elevation=THREE.MathUtils.clamp(gesture.elevation+dy*.003,.28,.95);size();}
   } else {
-    const target=interactableAt(event);host.style.cursor=target?'pointer':'grab';characterName.dataset.hover=String(target==='avatar');
+    const target=interactableAt(event);host.style.cursor=target?'pointer':'grab';characterName.dataset.hover=String(Boolean(target&&isSelf(target)));
   }
 });
 host.addEventListener('pointerleave',()=>{characterName.dataset.hover='false';});
@@ -400,7 +443,8 @@ $('#turn').onclick=()=>{config.camera.azimuth+=Math.PI/4;size();save();};
 $('#zoom-in').onclick=()=>zoomBy(.1);$('#zoom-out').onclick=()=>zoomBy(-.1);
 $('#home-view').onclick=()=>{config.camera=structuredClone(defaults.camera);size();save();};
 $('#fullscreen').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await $('#lounge').requestFullscreen();}catch{notice('Layar penuh tidak tersedia di browser ini.');}};
-$('#open-settings').onclick=()=>{stopWalking();settingsDialog.showModal();};
+$('#open-settings').onclick=()=>{stopWalking();if(multiplayer?.visiting())selectTab($('#tab-friends'));settingsDialog.showModal();};
+$('#tab-friends').addEventListener('click',()=>multiplayer&&friends.refresh());
 $('#close-settings').onclick=()=>settingsDialog.close();
 settingsDialog.addEventListener('close',()=>$('#open-settings').focus());
 settingsDialog.addEventListener('click',event=>{if(event.target===settingsDialog){const rect=settingsDialog.getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)settingsDialog.close();}});
@@ -409,17 +453,17 @@ function selectTab(tab){for(const t of tabs){const active=t===tab;t.setAttribute
 for(const tab of tabs){tab.onclick=()=>selectTab(tab);tab.onkeydown=event=>{let i=tabs.indexOf(tab);if(event.key==='ArrowRight')i=(i+1)%tabs.length;else if(event.key==='ArrowLeft')i=(i+tabs.length-1)%tabs.length;else if(event.key==='Home')i=0;else if(event.key==='End')i=tabs.length-1;else return;event.preventDefault();selectTab(tabs[i]);tabs[i].focus();};}
 for(const key of ['time','biome','gender','outfit','skin'])for(const button of all(`button[data-${key}]`))button.onclick=()=>{
   if(['time','biome'].includes(key))config.settings[key]=button.dataset[key];else config.settings.avatar[key]=button.dataset[key];
-  apply();save();
+  apply();save();multiplayer?.islandChanged();
 };
 for(const key of ['cabin','water','flowers','lights','hat','motion'])$('#'+key).onchange=event=>{
   if(key==='hat')config.settings.avatar.hat=event.target.checked;else if(key==='motion')config.settings.motion=event.target.checked;else config.settings.decor[key]=event.target.checked;
-  apply();if(['cabin','water','lights'].includes(key))walker.rebuild();save();
+  apply();if(['cabin','water','lights'].includes(key))walker.rebuild();save();multiplayer?.islandChanged();
 };
-$('#reset').onclick=()=>{adopt(structuredClone(defaults));save();notice('Pulau kembali ke konfigurasi awal.');};
+$('#reset').onclick=()=>{adopt(structuredClone(defaults));save();multiplayer?.islandChanged();notice('Pulau kembali ke konfigurasi awal.');};
 $('#update-island').onclick=()=>{
   const next=structuredClone(defaults);
   next.settings=structuredClone(config.settings);
-  adopt(next);save();notice('Layout baru diterapkan. Pilihan karakter dan suasana tetap.');
+  adopt(next);save();multiplayer?.islandChanged();notice('Layout baru diterapkan. Pilihan karakter dan suasana tetap.');
 };
 $('#export-json').onclick=()=>{
   const json=save(),url=URL.createObjectURL(new Blob([json],{type:'application/json'}));
@@ -431,7 +475,7 @@ $('#json-file').onchange=async event=>{
   const file=event.target.files[0];if(!file)return;
   try {
     if(file.size>4*1024*1024)throw new Error('File JSON maksimal 4 MB.');
-    const value=JSON.parse(await file.text());adopt(value);save();
+    const value=JSON.parse(await file.text());adopt(value);save();multiplayer?.islandChanged();
     $('#import-result').textContent='Konfigurasi dimuat. Scene, karakter, dan kamera mengikuti file JSON.';
     notice('Konfigurasi JSON berhasil dimuat.');
   } catch(error) {$('#import-result').textContent=`Tidak dapat memuat: ${error.message.replace(/\.$/,'')}. Konfigurasi sebelumnya tetap digunakan.`;}
@@ -445,8 +489,9 @@ function animate(time) {
   if(!scene||document.hidden||time-previous<33)return;
   const elapsed=Math.min((time-previous)*.001,.25),dt=Math.min(elapsed,.05);previous=time;
   const motion=config.settings.motion&&!reducedMotion.matches;
-  if(motion) swing?.step(elapsed); // before the walker, so a rider follows this frame's seat
+  if(motion) for(const controller of controllers.values()) controller.step?.(elapsed); // before the walker, so a rider follows this frame's seat
   if(walker.update(dt,config.camera.azimuth,reducedMotion.matches))needsRender=shadowsDirty=true;
+  if(multiplayer?.step(dt))needsRender=shadowsDirty=true;
   if(motion) {
     motionTime += elapsed;
     windMotion?.step(elapsed); waterMotion?.step(elapsed);
@@ -456,6 +501,29 @@ function animate(time) {
   }
   if(needsRender)render();
 }
+// Multiplayer: the coordinator sees the scene only through this interface.
+const chat=createChat({button:$('#open-chat'),panel:$('#chat'),log:$('#chat-log'),form:$('#chat-form'),input:$('#chat-input'),badge:$('#chat-count'),close:$('#close-chat')});
+const friends=createFriends($('#panel-friends'));
+const multiplayerHost={
+  ctx,overlay:$('#lounge'),notice,
+  scene:()=>scene,avatar:()=>objects.avatar,walker:()=>walker,
+  look:()=>structuredClone(config.settings.avatar),
+  snapshotJson:()=>snapshot(),
+  redraw:()=>{needsRender=shadowsDirty=true;},
+  visit(value,owner) {
+    // Keep your own island aside; on the friend's island you keep your own look and motion preference.
+    homeConfig??=JSON.parse(save());
+    validateConfig(value);
+    value.settings.avatar=structuredClone(homeConfig.settings.avatar);value.settings.motion=homeConfig.settings.motion;
+    adopt(value);
+    document.body.dataset.visiting=owner;$('#world-name').textContent=`Pulau @${owner}`;$('.private-label').textContent='Berkunjung';$('#island-update').hidden=true;
+  },
+  home() {
+    const own=homeConfig;homeConfig=null;delete document.body.dataset.visiting;$('.private-label').textContent='Personal island';
+    if(own)adopt(own);
+    save();
+  },
+};
 async function start() {
 try {
   const response=await fetch(new URL('./lounge.config.json',import.meta.url));if(!response.ok)throw new Error(`Konfigurasi tidak tersedia (${response.status}).`);
@@ -464,6 +532,7 @@ try {
   try{const saved=localStorage.getItem(storageKey);if(saved)initial=validateConfig(JSON.parse(saved));}catch{notice('JSON tersimpan tidak dapat dibaca; konfigurasi awal ditampilkan.');}
   adopt(initial);save();render();
   $('#scene-status').hidden=true;host.dataset.ready='true';requestAnimationFrame(animate);
+  multiplayer=createMultiplayer(multiplayerHost,{friends,chat});multiplayer.islandReady();void multiplayer.start();
   if(!$('#island-update').hidden)notice('Layout pulau baru tersedia. Buka Pengaturan → Gunakan layout terbaru.');
 } catch(error) {
   $('#scene-status').replaceChildren();const text=document.createElement('span');text.textContent=`Pulau belum dapat ditampilkan: ${error.message}`;$('#scene-status').append(text);

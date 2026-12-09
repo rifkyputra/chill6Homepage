@@ -1,6 +1,7 @@
 export interface Env {
   DB: D1Database;
   MEDIA: R2Bucket;
+  ISLAND_ROOM: DurableObjectNamespace;
   BETTER_AUTH_SECRET: string;
   BETTER_AUTH_URL: string;
   ALLOWED_ORIGIN: string;

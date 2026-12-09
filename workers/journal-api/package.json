@@ -9,7 +9,8 @@
     "deploy:production": "cf deploy --mode production",
     "check-types": "tsc --noEmit",
     "test": "vitest run",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "dev:lounge": "node scripts/lounge-dev.mjs"
   },
   "dependencies": {
     "@better-auth/drizzle-adapter": "1.7.29",

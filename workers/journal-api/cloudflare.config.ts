@@ -1,11 +1,12 @@
-import { bindings, defineConfig, triggers } from "cf/config";
+import { bindings, defineConfig, exports as workerExports, triggers } from "cf/config";
 export default defineConfig(({ mode }) => {
   const production = mode === "production";
   const suffix = production ? "" : "-staging";
   const host = `journal-api${suffix}.chill6.space`;
+  const name = `chill6-journal-api${suffix}`;
   return {
     worker: {
-      name: `chill6-journal-api${suffix}`,
+      name,
       compatibilityDate: "2026-07-01",
       compatibilityFlags: ["nodejs_compat"],
       entrypoint: "src/index.ts",
@@ -18,9 +19,12 @@ export default defineConfig(({ mode }) => {
         traces: { enabled: false },
       },
       triggers: [triggers.scheduled({ schedule: "23 * * * *" })],
+      // One Lounge room per island owner, SQLite-backed storage for persisted object state.
+      exports: { IslandRoom: workerExports.durableObject({ storage: "sqlite" }) },
       env: {
         DB: bindings.d1({ name: `chill6-journal${suffix}` }),
         MEDIA: bindings.r2({ name: `chill6-journal-private${suffix}` }),
+        ISLAND_ROOM: bindings.durableObject({ worker: name, exportName: "IslandRoom" }),
         BETTER_AUTH_URL: bindings.text(`https://${host}`),
         ALLOWED_ORIGIN: bindings.text("https://chill6.space"),
         BETTER_AUTH_SECRET: bindings.secret(),

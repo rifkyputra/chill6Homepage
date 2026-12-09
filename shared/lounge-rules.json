@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "limits": {"players": 5, "chatLength": 300, "chatHistory": 50, "presencePerSecond": 12, "objects": 200},
+  "interactables": {
+    "person": {"category": "living", "label": "Kamu", "objects": ["avatar"], "actions": ["journal", "pose"]},
+    "swing": {"category": "passive", "label": "Ayunan", "objects": ["swing"], "slots": 1, "actions": ["ride"]},
+    "bench": {"category": "passive", "label": "Bangku", "objects": ["bench"], "actions": []},
+    "tree": {"category": "passive", "label": "Pohon", "objects": ["tree"], "actions": []}
+  },
+  "actions": {
+    "journal": {"label": "Journal", "icon": "book", "effect": "local", "self": true},
+    "pose": {"label": "Pose", "icon": "pose", "effect": "presence", "field": "pose", "self": true, "values": {"stand": "Berdiri", "wave": "Salam", "open": "Rentangkan tangan"}},
+    "ride": {"label": "Berayun", "icon": "swing", "effect": "occupy", "releaseLabel": "Turun dari ayunan"}
+  }
+}

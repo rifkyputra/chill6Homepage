@@ -6,7 +6,10 @@ const AMPLITUDE = .38, GRAVITY = 9.81, STAND = .9, REACH = 2.5;
 export class Swing {
   static find(scene) {
     const object = scene.getObjectByName('swing');
-    if(!object) return null;
+    return object ? Swing.from(object) : null;
+  }
+  /** The controller for one swing object, or null when its parts are not recognised (for example a custom imported scene). */
+  static from(object) {
     let pivot = object.getObjectByName('swing-seat');
     if(!pivot) {
       const parts = object.children.filter(child=>child.isMesh&&(child.material.name==='rope'||child.geometry.type==='BoxGeometry'));
@@ -25,7 +28,7 @@ export class Swing {
     this.seatTop = seat.geometry.boundingBox.clone().applyMatrix4(seat.matrix).max.y;
     this.omega = Math.sqrt(GRAVITY/Math.max(.2,Math.abs(this.seatTop)));
     this.rider = false; this.amplitude = 0; this.phase = 0; this.angle = 0;
-    this.offset = new THREE.Matrix4();
+    this.offset = new THREE.Matrix4(); this.matrix = new THREE.Matrix4(); this.scaleOut = new THREE.Vector3();
   }
   /** Eases toward a steady swing while ridden and settles back to rest without a rider. */
   step(dt) {
@@ -54,6 +57,15 @@ export class Swing {
     }
     return best;
   }
+  /** Places a rider (avatar object and its rig, hips at `hip`) on the seat facing out on `side`: legs forward, hands on the ropes. */
+  seat(object,joints,hip,side) {
+    this.seatMatrix(side,this.matrix).multiply(this.offset.makeScale(object.scale.x,object.scale.y,object.scale.z)).multiply(this.offset.makeTranslation(0,-hip,0));
+    this.matrix.premultiply(this.offset.copy(object.parent.matrixWorld).invert()).decompose(object.position,object.quaternion,this.scaleOut);
+    joints['leg-left'].rotation.x = joints['leg-right'].rotation.x = -1.45;
+    joints['arm-left'].rotation.x = joints['arm-right'].rotation.x = -2.7;
+  }
+  /** Which side (1 or -1) a rider standing at `point` faces once seated. */
+  sideOf(point) { return this.object.worldToLocal(point.clone()).z < 0 ? -1 : 1; }
   /** World matrix of the seat's top surface, facing out on `side`; the rider's hips go at its origin. */
   seatMatrix(side,target) {
     this.pivot.updateMatrix(); this.object.updateWorldMatrix(true,false);

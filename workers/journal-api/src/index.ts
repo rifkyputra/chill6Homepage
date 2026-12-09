@@ -9,6 +9,9 @@ import { journalRoutes } from "./journals/routes";
 import { entryRoutes } from "./entries/routes";
 import { mediaRoutes } from "./media/routes";
 import { cleanupMedia } from "./media/cleanup";
+import { loungeRoutes } from "./lounge/routes";
+
+export { IslandRoom } from "./lounge/room";
 
 const app = new Hono<AppEnv>();
 app.use("*", async (c, next) => {
@@ -125,6 +128,7 @@ app.route("/", preferencesRoutes);
 app.route("/", journalRoutes);
 app.route("/", entryRoutes);
 app.route("/", mediaRoutes);
+app.route("/", loungeRoutes);
 app.notFound((c) =>
   c.json(
     {
