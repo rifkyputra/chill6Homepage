@@ -4,12 +4,13 @@
   "interactables": {
     "person": {"category": "living", "label": "Kamu", "objects": ["avatar"], "actions": ["journal", "pose"]},
     "swing": {"category": "passive", "label": "Ayunan", "objects": ["swing"], "slots": 1, "actions": ["ride"]},
-    "bench": {"category": "passive", "label": "Bangku", "objects": ["bench"], "actions": []},
+    "bench": {"category": "passive", "label": "Bangku", "objects": ["bench"], "slots": 2, "actions": ["sit"]},
     "tree": {"category": "passive", "label": "Pohon", "objects": ["tree"], "actions": []}
   },
   "actions": {
     "journal": {"label": "Journal", "icon": "book", "effect": "local", "self": true},
     "pose": {"label": "Pose", "icon": "pose", "effect": "presence", "field": "pose", "self": true, "values": {"stand": "Berdiri", "wave": "Salam", "open": "Rentangkan tangan"}},
-    "ride": {"label": "Berayun", "icon": "swing", "effect": "occupy", "releaseLabel": "Turun dari ayunan"}
+    "ride": {"label": "Berayun", "icon": "swing", "effect": "occupy", "releaseLabel": "Turun dari ayunan"},
+    "sit": {"label": "Duduk", "icon": "bench", "effect": "occupy", "releaseLabel": "Berdiri dari bangku"}
   }
 }

@@ -473,6 +473,28 @@ describe("room", () => {
     expect(await a.next("leave")).toEqual({ t: "leave", id: guest.id });
   });
 
+  test("bench_seats_two_and_turns_the_third_away", async () => {
+    const owner = await user(),
+      guest = await user(),
+      third = await user();
+    await room(owner, guest, third);
+    const { client: a } = await join(owner, owner);
+    const { client: b } = await join(guest, owner);
+    const { client: c } = await join(third, owner);
+    a.send({ t: "act", action: "sit", target: "bench:b1" });
+    expect((await c.next("objects")).occupants).toEqual([owner.id]);
+    b.send({ t: "act", action: "sit", target: "bench:b1" });
+    expect((await c.next("objects")).occupants.sort()).toEqual([owner.id, guest.id].sort());
+    c.send({ t: "act", action: "sit", target: "bench:b1" });
+    expect(await c.next("denied")).toEqual({ t: "denied", action: "sit", target: "bench:b1", reason: "full" });
+    a.send({ t: "release" });
+    expect((await c.next("objects")).occupants).toEqual([guest.id]);
+    c.send({ t: "act", action: "sit", target: "bench:b1" });
+    expect((await c.next("objects")).occupants.sort()).toEqual([guest.id, third.id].sort());
+    c.send({ t: "act", action: "sit", target: "swing:s1" });
+    expect((await c.next("denied")).reason).toBe("invalid");
+  });
+
   test("state_effect_checks_permission_type_and_persists_only_marked_fields", async () => {
     const owner = await user(),
       guest = await user();
