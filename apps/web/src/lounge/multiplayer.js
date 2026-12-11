@@ -3,6 +3,7 @@ import {rules} from './interactables.js';
 import {plugins} from './actions/index.js';
 import {Players} from './players.js';
 import {Room,api,json} from './net.js';
+import {showBubble} from './bubble.js';
 
 // Actions grouped by network effect, straight from the registry: no action names appear below.
 const byEffect = effect => Object.entries(rules.actions).filter(([,action]) => action.effect === effect).map(([id]) => id);
@@ -70,7 +71,10 @@ export function createMultiplayer(host,{friends,chat}) {
       }
       case 'objects': applyObject(message.target,message.occupants,message.state); break;
       case 'emote': plugins[message.action]?.emote?.(ctx,players?.get(message.id),message.target && ctx.targetById(message.target)); break;
-      case 'chat': chat.add(message,message.id === you); break;
+      case 'chat':
+        chat.add(message,message.id === you);
+        showBubble(message.id === you ? document.querySelector('#character-name') : players?.get(message.id)?.label,message.text);
+        break;
       case 'denied': if(plugins[message.action]?.denied) plugins[message.action].denied(ctx,message); else host.notice('Aksi itu belum bisa dilakukan.'); break;
       case 'bye': {
         const text = {removed:'Kamu tidak lagi diundang ke pulau ini.',full:'Pulau sedang penuh (maksimal 5 orang).',replaced:'Pulau ini dibuka di tab lain.',forbidden:'Kamu belum diundang ke pulau ini.'}[message.reason];
