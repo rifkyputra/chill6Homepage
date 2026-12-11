@@ -17,6 +17,10 @@ function JournalPage() {
   const [problem, setProblem] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
+  // The Lounge requires login and sends guests here with ?next=lounge; go back once signed in (fixed target, no open redirect).
+  useEffect(() => {
+    if (me && new URLSearchParams(window.location.search).get("next") === "lounge") window.location.replace("/lounge");
+  }, [me]);
   useEffect(() => {
     const controller = new AbortController();
     setChecking(true);

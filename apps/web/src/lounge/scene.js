@@ -4,6 +4,7 @@ import {AvatarWalker} from './walking.js';
 import {rules,tag,actionsFor} from './interactables.js';
 import {plugins} from './actions/index.js';
 import {createMultiplayer} from './multiplayer.js';
+import {json} from './net.js';
 import {createChat} from './chat.js';
 import {createFriends} from './friends.js';
 import {WindMotion} from './wind.js';
@@ -526,6 +527,9 @@ const multiplayerHost={
 };
 async function start() {
 try {
+  // Login required: no Journal session → go log in on /jurnal, which sends you back here.
+  const session=await json('/api/auth/get-session').catch(error=>{throw new Error(`login belum bisa diperiksa. ${error.message}`);});
+  if(!session?.user){location.replace('/jurnal?next=lounge');return;}
   const response=await fetch(new URL('./lounge.config.json',import.meta.url));if(!response.ok)throw new Error(`Konfigurasi tidak tersedia (${response.status}).`);
   defaults=validateConfig(await response.json());
   let initial=structuredClone(defaults);
