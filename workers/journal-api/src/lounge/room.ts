@@ -23,6 +23,9 @@ const clientMessage = z.discriminatedUnion("t", [
           outfit: hex,
           skin: hex,
           hat: z.boolean(),
+          // Optional since the wider wardrobe, so older clients still join.
+          hair: hex.optional(),
+          pants: hex.optional(),
         })
         .strict(),
     })

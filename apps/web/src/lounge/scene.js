@@ -14,6 +14,8 @@ const $ = selector => document.querySelector(selector);
 const all = selector => [...document.querySelectorAll(selector)];
 const host = $('#scene');
 const storageKey = 'chill6-lounge-config-v2';
+/** Colours of the hair and pants materials before they became choices; used when a saved island has none. */
+const WARDROBE_DEFAULTS = {hair:'#483b34',pants:'#62735c'};
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const settingsDialog = $('#settings');
 const characterTarget = $('#character-target');
@@ -50,7 +52,7 @@ function validateConfig(value) {
   if(!camera || !Array.isArray(camera.target) || camera.target.length !== 3 || !camera.target.every(n=>number(n,-100,100)) || !number(camera.azimuth,-100,100) || !number(camera.elevation,.2,1.2) || !number(camera.zoom,.6,2) || !number(camera.frameHeight,6,60) || !number(camera.frameWidth,8,60) || !number(camera.near,.01,5) || !number(camera.far,20,500)) fail('Konfigurasi kamera tidak valid.');
   if(!number(value.renderer?.exposure,.2,3) || !number(value.renderer?.maxPixelRatio,.5,2)) fail('Konfigurasi renderer tidak valid.');
   if(!['day','dusk','night'].includes(settings?.time) || !['moss','bloom'].includes(settings?.biome) || typeof settings.motion !== 'boolean') fail('Konfigurasi suasana tidak valid.');
-  if(!['male','female'].includes(settings.avatar?.gender) || !hex(settings.avatar.outfit) || !hex(settings.avatar.skin) || typeof settings.avatar.hat !== 'boolean') fail('Konfigurasi karakter tidak valid.');
+  if(!['male','female'].includes(settings.avatar?.gender) || !hex(settings.avatar.outfit) || !hex(settings.avatar.skin) || typeof settings.avatar.hat !== 'boolean' || ['hair','pants'].some(k=>settings.avatar[k] !== undefined && !hex(settings.avatar[k]))) fail('Konfigurasi karakter tidak valid.');
   if(!['cabin','water','flowers','lights'].every(k=>typeof settings.decor?.[k] === 'boolean')) fail('Konfigurasi dekorasi tidak lengkap.');
   if(value.movement && !Object.entries({speed:[.2,6],radius:[.15,.6],gridSize:[.15,.5],maxStep:[.1,.6],floorOffset:[0,.1],stride:[.5,3],turnSpeed:[2,30],gaitAmplitude:[0,.8],bob:[0,.1]}).every(([key,[min,max]])=>number(value.movement[key],min,max))) fail('Konfigurasi gerakan tidak valid.');
   if(value.effects) {
@@ -158,7 +160,7 @@ function effectiveVisible(object) {
 function syncUI() {
   const values = {time:config.settings.time,biome:config.settings.biome,...config.settings.avatar};
   $('#island-update').hidden = config.scene.object.userData?.layout === defaults.scene.object.userData?.layout && config.scene.object.userData?.environment === defaults.scene.object.userData?.environment;
-  for(const key of ['time','biome','gender','outfit','skin']) for(const button of all(`button[data-${key}]`)) button.setAttribute('aria-pressed',String(button.dataset[key] === values[key]));
+  for(const key of ['time','biome','gender','outfit','skin','hair','pants']) for(const button of all(`button[data-${key}]`)) button.setAttribute('aria-pressed',String(button.dataset[key] === (values[key] ?? WARDROBE_DEFAULTS[key])));
   for(const key of ['cabin','water','flowers','lights']) $('#'+key).checked = config.settings.decor[key];
   $('#hat').checked = config.settings.avatar.hat;
   $('#motion').checked = config.settings.motion && !reducedMotion.matches;
@@ -182,6 +184,8 @@ function apply() {
   objects['porch-light'].intensity = settings.time === 'night' ? 2.5 : .8;
   for(const name of ['grass','grass-light','grass-dark','leaf','leaf-light','leaf-dark']) materials.get(name).color.set(config.themes.biome[settings.biome][name]);
   materials.get('outfit').color.set(settings.avatar.outfit); materials.get('skin').color.set(settings.avatar.skin);
+  // Hair and pants are optional: islands saved before the wider wardrobe use the original colours.
+  for(const key of ['hair','pants']) materials.get(key)?.color.set(settings.avatar[key] ?? WARDROBE_DEFAULTS[key]);
   objects.hat.visible = settings.avatar.hat;
   for(const gender of ['male','female']) for(const part of ['body','hair']) objects[`${part}-${gender}`].visible = settings.avatar.gender === gender;
   for(const [name,visible] of Object.entries(settings.decor)) objects[name].visible = visible;
@@ -452,7 +456,7 @@ settingsDialog.addEventListener('click',event=>{if(event.target===settingsDialog
 const tabs=all('[role="tab"]');
 function selectTab(tab){for(const t of tabs){const active=t===tab;t.setAttribute('aria-selected',String(active));t.tabIndex=active?0:-1;$('#'+t.getAttribute('aria-controls')).hidden=!active;}}
 for(const tab of tabs){tab.onclick=()=>selectTab(tab);tab.onkeydown=event=>{let i=tabs.indexOf(tab);if(event.key==='ArrowRight')i=(i+1)%tabs.length;else if(event.key==='ArrowLeft')i=(i+tabs.length-1)%tabs.length;else if(event.key==='Home')i=0;else if(event.key==='End')i=tabs.length-1;else return;event.preventDefault();selectTab(tabs[i]);tabs[i].focus();};}
-for(const key of ['time','biome','gender','outfit','skin'])for(const button of all(`button[data-${key}]`))button.onclick=()=>{
+for(const key of ['time','biome','gender','outfit','skin','hair','pants'])for(const button of all(`button[data-${key}]`))button.onclick=()=>{
   if(['time','biome'].includes(key))config.settings[key]=button.dataset[key];else config.settings.avatar[key]=button.dataset[key];
   apply();save();multiplayer?.islandChanged();
 };

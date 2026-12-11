@@ -9,7 +9,36 @@ export const POSES = new Map([
   ['stand',{}],
   ['wave',{'arm-right':2.4}],
   ['open',{'arm-left':-1.4,'arm-right':1.4}],
+  ...['groove','disco','robot','cheer'].map(name=>[name,{}]),
 ]);
+
+// Dance moves, joints only so remote avatars can play them too. Each gets t (seconds) and a scale (smaller for reduced motion).
+const BEAT=Math.PI*2*1.6;
+const ROBOT=[[-1.57,0,0,0],[0,0,-1.57,0],[0,-1.57,0,0],[0,0,0,1.57]];
+export const DANCES = new Map([
+  ['groove',(j,t,k)=>{const b=Math.sin(t*BEAT),c=Math.cos(t*BEAT);
+    j['arm-left'].rotation.z=-(1.5+.9*b)*k;j['arm-right'].rotation.z=(1.5-.9*b)*k;
+    j['arm-left'].rotation.x=j['arm-right'].rotation.x=-.3*c*k;
+    j['leg-left'].rotation.x=.28*b*k;j['leg-right'].rotation.x=-.28*b*k;}],
+  // Disco: right arm sweeps from low across to high, left hand on the hip, a toe tap on each high point.
+  ['disco',(j,t,k)=>{const b=Math.sin(t*BEAT*.75);
+    j['arm-right'].rotation.z=(1.55+1.05*b)*k;j['arm-right'].rotation.x=-.35*k;
+    j['arm-left'].rotation.z=-.45*k;j['arm-left'].rotation.x=.5*k;
+    j['leg-right'].rotation.x=-.3*Math.max(0,b)*k;j['leg-left'].rotation.x=.12*Math.max(0,-b)*k;}],
+  // Robot: snaps between stiff arm positions on the beat, with a small step.
+  ['robot',(j,t,k)=>{const n=Math.floor(t*2.4)%ROBOT.length,[lx,lz,rx,rz]=ROBOT[n];
+    j['arm-left'].rotation.x=lx*k;j['arm-left'].rotation.z=lz*k;j['arm-right'].rotation.x=rx*k;j['arm-right'].rotation.z=rz*k;
+    j['leg-left'].rotation.x=(n%2?.15:0)*k;j['leg-right'].rotation.x=(n%2?0:.15)*k;}],
+  // Hore: both arms up, pumping together, knees bouncing in time.
+  ['cheer',(j,t,k)=>{const b=Math.abs(Math.sin(t*BEAT*.6));
+    j['arm-left'].rotation.z=-(2.25+.4*b)*k;j['arm-right'].rotation.z=(2.25+.4*b)*k;
+    j['leg-left'].rotation.x=j['leg-right'].rotation.x=-.15*b*k;}],
+]);
+
+/** Plays dance `move` at time `t` (seconds) on a rig; reduced motion keeps it small. */
+export function dance(joints,t,reducedMotion=false,move='groove') {
+  (DANCES.get(move)??DANCES.get('groove'))(joints,t,reducedMotion?.35:1);
+}
 
 export function prepareRig(avatar) {
   const joints = {};
@@ -280,6 +309,8 @@ export class AvatarWalker {
     } else if(wasMoving) {this.moving=false;this.goal=null;this.applyPose();this.onStop();}
     if(arrived){const then=this.arrive;this.arrive=null;then();}
     if(this.ride){this.applyPose();return moved||wasMoving||this.ride.swing.amplitude>0;}
+    // Dancing keeps animating while standing still; walking ends it (move() resets the pose).
+    if(DANCES.has(this.pose)&&!this.moving){this.danceTime=(this.danceTime??0)+dt;this.restPose();dance(this.joints,this.danceTime,reducedMotion,this.pose);return true;}
     return moved||wasMoving;
   }
 }

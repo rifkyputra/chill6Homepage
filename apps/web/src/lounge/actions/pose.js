@@ -1,8 +1,9 @@
-import {POSES} from '../walking.js';
+import {DANCES,POSES} from '../walking.js';
 
 // Presence action: the chosen value lives on your own player (walker), and lasts until you walk.
 export default {
-  value: ctx => ctx.walker.pose,
+  // While dancing, the shared `pose` field is reported by the dance action instead.
+  value: ctx => DANCES.has(ctx.walker.pose) ? undefined : ctx.walker.pose,
   run(ctx,target,value) {ctx.walker.setPose(value); ctx.redraw();},
   /** Another player's chosen value: hold the pose while their avatar stands still. */
   remote(ctx,puppet,value) {

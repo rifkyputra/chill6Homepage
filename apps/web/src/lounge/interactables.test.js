@@ -36,7 +36,7 @@ describe('lounge rules registry', () => {
   });
 
   test('self actions appear only on your own avatar; tags beat names', () => {
-    expect(actionsFor('person', true)).toEqual(['journal', 'pose']);
+    expect(actionsFor('person', true)).toEqual(['journal', 'pose', 'dance']);
     expect(actionsFor('person', false)).toEqual([]);
     expect(actionsFor('swing', false)).toEqual(['ride']);
     const object = new THREE.Group();

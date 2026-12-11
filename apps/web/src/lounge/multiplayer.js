@@ -162,8 +162,9 @@ export function createMultiplayer(host,{friends,chat}) {
       if(walker.ride) avatar.parent.localToWorld(world.copy(walker.ride.stand)); else avatar.getWorldPosition(world);
       room.presence(world.toArray(),walker.ride ? walker.ride.yaw : avatar.rotation.y,walker.moving,rules.limits.presencePerSecond);
       for(const id of presenceActions) {
-        const value = plugins[id].value?.(ctx);
-        if(value !== undefined && sent.get(id) !== value && room.send({t:'act',action:id,value})) sent.set(id,value);
+        // Keyed by field: actions sharing one (pose and dance) see each other's last value, so switching back is sent.
+        const value = plugins[id].value?.(ctx), key = `field:${rules.actions[id].field}`;
+        if(value !== undefined && sent.get(key) !== value && room.send({t:'act',action:id,value})) sent.set(key,value);
       }
       for(const id of occupyActions) {
         const target = plugins[id].occupying?.(ctx)?.id ?? null;

@@ -31,6 +31,8 @@ export class Puppet {
     for(const material of this.materials) {
       if(material.name === 'outfit' && /^#[0-9a-f]{6}$/i.test(look.outfit ?? '')) material.color.set(look.outfit);
       if(material.name === 'skin' && /^#[0-9a-f]{6}$/i.test(look.skin ?? '')) material.color.set(look.skin);
+      // Optional since the wider wardrobe; older players keep the original hair and pants colours.
+      if((material.name === 'hair' || material.name === 'pants') && /^#[0-9a-f]{6}$/i.test(look[material.name] ?? '')) material.color.set(look[material.name]);
     }
     for(const gender of ['male','female']) for(const part of ['body','hair']) {
       const node = this.object.getObjectByName(`${part}-${gender}`);
@@ -63,7 +65,11 @@ export class Puppet {
       const swing = Math.sin(this.phase)*.48;
       this.joints['leg-left'].rotation.x = swing; this.joints['leg-right'].rotation.x = -swing;
       this.joints['arm-left'].rotation.x = -swing*.7; this.joints['arm-right'].rotation.x = swing*.7;
-    } else for(const layer of this.layers.values()) layer(this.joints);
+    } else {
+      for(const layer of this.layers.values()) layer(this.joints,dt);
+      // An animated layer (such as dance) needs a new frame even while the avatar stands still.
+      if([...this.layers.values()].some(layer => layer.animated)) return true;
+    }
     return travelled > .0005 || this.moving;
   }
   dispose() {

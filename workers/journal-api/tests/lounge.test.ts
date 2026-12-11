@@ -424,6 +424,35 @@ describe("room", () => {
     expect(again.welcome.players.find((player: Message) => player.id === owner.id).state).toEqual({ pose: "open" });
   });
 
+  test("wardrobe_hair_and_pants_are_optional_colours", async () => {
+    const owner = await user(),
+      guest = await user();
+    await room(owner, guest);
+    const a = await connect(owner, owner);
+    a.send({ t: "hello", look: { ...look, hair: "brown" } }); // invalid colour: dropped
+    const dressed = { ...look, hair: "#1f1a17", pants: "#2f3b4f" };
+    a.send({ t: "hello", look: dressed });
+    expect((await a.next("welcome")).players[0].look).toEqual(dressed);
+    const { welcome } = await join(guest, owner); // the older look without hair/pants still joins
+    expect(welcome.players.find((player: Message) => player.id === guest.id).look).toEqual(look);
+  });
+
+  test("dance_shares_the_pose_field_with_its_own_value", async () => {
+    const owner = await user(),
+      guest = await user();
+    await room(owner, guest);
+    const { client: a } = await join(owner, owner);
+    const { client: b } = await join(guest, owner);
+    a.send({ t: "act", action: "dance", value: "disco" });
+    expect(await b.next("player")).toEqual({ t: "player", id: owner.id, state: { pose: "disco" } });
+    a.send({ t: "act", action: "pose", value: "disco" });
+    expect((await a.next("denied")).reason).toBe("invalid");
+    a.send({ t: "act", action: "dance", value: "wave" });
+    expect((await a.next("denied")).reason).toBe("invalid");
+    a.send({ t: "act", action: "pose", value: "stand" });
+    expect((await b.next("player")).state).toEqual({ pose: "stand" });
+  });
+
   test("emote_is_relayed_and_never_stored", async () => {
     const owner = await user(),
       guest = await user();
