@@ -8,7 +8,7 @@ Status: approved by Rifky on 2026-12-09 (PERS-31). Approach: a data registry wit
 - Login is required. Identity is the existing journal-api Better Auth username account.
 - An island is open only to guests the owner adds by username. There are no tokens or codes in links. Removing a guest disconnects them.
 - Guests may visit while the owner is offline. Visitors load the owner's last uploaded island snapshot.
-- At most 5 people per island, including the owner.
+- An island holds at most 6 people including the owner.
 - Text chat lives in a separate panel opened by a button under Pengaturan. Chat is kept in room memory only (the last 50 messages) and is never stored.
 - New interactables and actions are added through `shared/lounge-rules.json`. The server knows only the generic effects below, so an action that uses an existing effect needs no server or protocol change.
 
@@ -30,7 +30,7 @@ Both the browser and the room server read this one file.
 | Method | Path | Behaviour |
 |---|---|---|
 | GET | `/v1/lounge/guests` | Owner's guest list `{items:[{username, addedAt}]}` |
-| POST | `/v1/lounge/guests` | `{username}` of an existing account, not yourself. At most 50 guests. Idempotent |
+| POST | `/v1/lounge/guests` | `{username}` of an existing account, not yourself. At most 5 guests. Idempotent |
 | DELETE | `/v1/lounge/guests/:username` | Removes the guest and disconnects them from the owner's room |
 | GET | `/v1/lounge/visits` | Islands you may visit: `{items:[{owner, updatedAt or null}]}` |
 | PUT | `/v1/lounge/island` | Owner uploads a gzip-compressed island config. At most 1 MiB compressed and 6 MiB inflated. It must parse as JSON with `format: "chill6.lounge"`. Stored in private R2 |
