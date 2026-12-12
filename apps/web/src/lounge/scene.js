@@ -4,7 +4,9 @@ import {AvatarWalker} from './walking.js';
 import {rules,tag,actionsFor} from './interactables.js';
 import {plugins} from './actions/index.js';
 import {createMultiplayer} from './multiplayer.js';
-import {json} from './net.js';
+import {createDoor} from './actions/enter.js';
+import {buildRoom,roomSpawn,roomView,themeRoom,standNear,onMark} from './house.js';
+import {createPhotobooth} from './photobooth.js';
 import {createChat} from './chat.js';
 import {createFriends} from './friends.js';
 import {WindMotion} from './wind.js';
@@ -34,6 +36,11 @@ let shadowsDirty = true, shadowTick = 0, viewport = '';
 let windMotion, waterMotion, motionTime = 0;
 let targets = [], targetOf = new Map(), controllers = new Map(), menuTarget = null, dots = [];
 let multiplayer = null, homeConfig = null; // homeConfig is your own island, kept aside while you visit a friend's
+let islandWalker, roomScene, islandTargets;
+const door = createDoor(changePlace);
+const activeScene = () => door.inside ? roomScene : scene;
+const islandHint = $('.help-text').lastChild.textContent;
+const islandLabel = host.getAttribute('aria-label');
 
 function notice(message) {
   clearTimeout(noticeTimer);
@@ -130,13 +137,13 @@ function restoreMotion() {
 }
 function snapshot() {
   restoreMotion();
-  walker?.restPose();
+  islandWalker.restPose();
   const reattach = multiplayer?.detach() ?? (() => {});
   scene.updateMatrixWorld(true);
   config.scene = scene.toJSON();
   reattach();
   for(const controller of controllers.values()) controller.apply?.();
-  walker?.applyPose();
+  islandWalker.applyPose();
   needsRender = true;
   return JSON.stringify(config);
 }
@@ -172,7 +179,8 @@ function apply() {
   const settings = config.settings, theme = config.themes.time[settings.time];
   $('#lounge').dataset.time = settings.time;
   $('#lounge').style.background = theme.background;
-  $('#world-name').textContent = settings.biome === 'bloom' ? theme.name.replace('Taman','Kebun sakura') : theme.name;
+  const owner = document.body.dataset.visiting;
+  $('#world-name').textContent = door.inside ? 'Photobooth' : owner ? `Pulau @${owner}` : settings.biome === 'bloom' ? theme.name.replace('Taman','Kebun sakura') : theme.name;
   objects.sun.color.set(theme.sun); objects.sun.intensity = theme.sunIntensity;
   objects.hemisphere.intensity = theme.hemiIntensity; objects.rim.intensity = theme.rimIntensity;
   if(config.effects) {
@@ -189,15 +197,20 @@ function apply() {
   objects.hat.visible = settings.avatar.hat;
   for(const gender of ['male','female']) for(const part of ['body','hair']) objects[`${part}-${gender}`].visible = settings.avatar.gender === gender;
   for(const [name,visible] of Object.entries(settings.decor)) objects[name].visible = visible;
+  if(door.inside) {
+    themeRoom(roomScene,theme);
+    // Clone shares the wardrobe materials, but not visibility flags.
+    for(const name of ['hat','body-male','body-female','hair-male','hair-female']) walker.avatar.getObjectByName(name).visible = objects[name].visible;
+  }
   if(!settings.motion || reducedMotion.matches) {
     windMotion?.reset(); waterMotion?.reset(); for(const controller of controllers.values()) controller.reset?.(); motionTime = 0; restoreMotion();
   }
   renderer.toneMappingExposure = config.renderer.exposure;
   renderer.setPixelRatio(Math.min(devicePixelRatio,config.renderer.maxPixelRatio));
   pickables = [];
-  scene.traverse(object => {
+  activeScene().traverse(object => {
     if(!object.isMesh || !effectiveVisible(object)) return;
-    for(let parent=object.parent;parent;parent=parent.parent) if(['atmosphere','fireflies'].includes(parent.name)) return;
+    for(let parent=object.parent;parent;parent=parent.parent) if(['atmosphere','fireflies','remote-players'].includes(parent.name)) return;
     pickables.push(object);
   });
   syncUI(); needsRender = shadowsDirty = true;
@@ -205,6 +218,13 @@ function apply() {
 function size() {
   if(!config) return;
   const width = host.clientWidth, height = host.clientHeight, aspect = width/height, c = config.camera;
+  if(door.inside) roomView(camera,width,height);
+  else islandView(c,aspect);
+  // Resizing the canvas reallocates its drawing buffer: only do it when the viewport really changes.
+  if(viewport !== `${width}x${height}`) {renderer.setSize(width,height); viewport = `${width}x${height}`;}
+  syncUI(); needsRender = true;
+}
+function islandView(c,aspect) {
   const frameHeight = Math.max(c.frameHeight,c.frameWidth/aspect) / c.zoom;
   camera.left = -frameHeight*aspect/2; camera.right = -camera.left;
   camera.top = frameHeight/2; camera.bottom = -camera.top;
@@ -213,9 +233,34 @@ function size() {
   const distance = 30;
   camera.position.set(Math.sin(c.azimuth)*Math.cos(c.elevation),Math.sin(c.elevation),Math.cos(c.azimuth)*Math.cos(c.elevation)).multiplyScalar(distance).add(target);
   camera.lookAt(target); camera.updateProjectionMatrix();
-  // Resizing the canvas reallocates its drawing buffer: only do it when the viewport really changes, not on every drag step.
-  if(viewport !== `${width}x${height}`) {renderer.setSize(width,height); viewport = `${width}x${height}`;}
-  syncUI(); needsRender = true;
+}
+function changePlace(inside) {
+  closeMenu(false);
+  gesture = null;
+  if(inside) {
+    roomScene ??= buildRoom();
+    const avatar = objects.avatar.clone();
+    avatar.position.copy(roomSpawn());
+    avatar.rotation.set(0,0,0);
+    roomScene.add(avatar);
+    const mark = roomScene.getObjectByName('booth-mark');
+    walker = new AvatarWalker({scene:roomScene,avatar,settings:config.movement,onReject:notice,onStop() {
+      if(onMark(avatar.position,mark)) avatar.rotation.y = 0;
+    }});
+    targets = tag(roomScene);
+  } else {
+    photobooth.close();
+    walker.dispose();
+    walker.avatar.removeFromParent();
+    walker = islandWalker;
+    targets = islandTargets;
+  }
+  targetOf = new Map(targets.map(target=>[target.object,target]));
+  $('.help-text').lastChild.textContent = inside ? 'Berdiri di tanda · klik kamera untuk foto · pintu untuk keluar' : islandHint;
+  host.setAttribute('aria-label',inside ? 'Photobooth. Klik lantai atau gunakan WASD dan panah untuk berjalan. Klik pintu untuk keluar.' : islandLabel);
+  for(const control of all('.camera-tools > :not(#fullscreen),.gesture')) control.hidden = inside;
+  buildDots(); apply(); size();
+  if(!settingsDialog.open) host.focus({preventScroll:true});
 }
 function adopt(value) {
   validateConfig(value);
@@ -235,10 +280,15 @@ function adopt(value) {
       nextWater = new WaterMotion(nextScene,value.effects.water);
     }
   } catch(error) {nextWalker?.dispose();nextWater?.dispose();disposeScene(nextScene);throw error;}
+  door.leave();
+  closeMenu(false);
   walker?.dispose();waterMotion?.dispose();disposeScene(scene);
   scene = nextScene; config = value; config.movement = movement; objects = nextObjects; materials = nextMaterials; walker = nextWalker;
   windMotion = nextWind; waterMotion = nextWater; motionTime = 0;
-  targets = tag(scene); targetOf = new Map(targets.map(target=>[target.object,target])); controllers = new Map();
+  islandWalker = walker;
+  // Imported islands cannot offer camera actions or substitute the local exit.
+  islandTargets = targets = tag(scene).filter(t => t.type !== 'booth' && (t.type !== 'door' || t.object.name === 'cabin-door'));
+  targetOf = new Map(targets.map(target=>[target.object,target])); controllers = new Map();
   for(const target of targets) for(const id of actionsFor(target.type,true)) {
     const controller = plugins[id]?.attach?.(ctx,target);
     if(controller) controllers.set(`${target.id}/${id}`,controller);
@@ -251,18 +301,26 @@ function adopt(value) {
   multiplayer?.islandReady();
 }
 // Shared context for action plugins.
+const photobooth = createPhotobooth({renderer,notice,redraw:()=>{needsRender=shadowsDirty=true;}});
 const ctx = {
   rules,
+  door, photobooth,
+  inside: () => door.inside,
+  roomScene: () => roomScene,
+  online: () => multiplayer.online(),
+  grant: id => door.grant(id),
+  cancelDoor: () => door.leave(),
+  approach: target => standNear(target.object,islandWalker),
   get walker() {return walker;},
   controller: (target,action) => controllers.get(`${target.id}/${action}`),
-  avatarPosition: () => objects.avatar.getWorldPosition(new THREE.Vector3()),
+  avatarPosition: () => walker.avatar.getWorldPosition(new THREE.Vector3()),
   notice, save: () => save(),
   redraw() {needsRender = shadowsDirty = true;},
-  targets: () => targets,
-  targetById: id => targets.find(target => target.id === id) ?? null,
+  targets: () => islandTargets,
+  targetById: id => islandTargets.find(target => target.id === id) ?? null,
   taken: target => multiplayer?.taken(target) ?? false,
 };
-const isSelf = target => target.object === objects.avatar;
+const isSelf = target => target.object === walker.avatar;
 /** Actions a target offers: in the registry, with a plugin, and its controller attached when the plugin needs one. */
 const offers = target => actionsFor(target.type,isSelf(target)).filter(id => plugins[id] && (!plugins[id].attach || controllers.has(`${target.id}/${id}`)));
 /** Whether an offered action can be used right now; otherwise the plugin's reason, such as someone else on the swing. */
@@ -272,7 +330,7 @@ const dotBox = new THREE.Box3();
 function buildDots() {
   for(const dot of dots) dot.button.remove();
   dots = [];
-  scene.updateMatrixWorld(true);
+  activeScene().updateMatrixWorld(true);
   for(const target of targets) {
     if(isSelf(target) || !offers(target).length) continue;
     const button = document.createElement('button');
@@ -294,8 +352,8 @@ function placeMenu(x,top,width,height,w,h) {
   actionMenu.style.top=`${THREE.MathUtils.clamp(menuTop,8,Math.max(8,h-mh-8))}px`;
 }
 function placeOverlays() {
-  objects.avatar.getWorldPosition(worldPosition);
-  const scale = objects.avatar.scale.y;
+  walker.avatar.getWorldPosition(worldPosition);
+  const scale = walker.avatar.scale.y;
   projectedFoot.copy(worldPosition).project(camera);
   projectedTop.copy(worldPosition); projectedTop.y += 1.7*scale; projectedTop.project(camera);
   const w=host.clientWidth,h=host.clientHeight;
@@ -323,7 +381,7 @@ function placeOverlays() {
     marker.style.left = `${(projectedFoot.x*.5+.5)*w}px`;marker.style.top = `${(-projectedFoot.y*.5+.5)*h}px`;
   }
 }
-function render() { scene.updateMatrixWorld(); renderer.shadowMap.needsUpdate = shadowsDirty; renderer.render(scene,camera); placeOverlays(); needsRender = shadowsDirty = false; }
+function render() { const view=activeScene(); view.updateMatrixWorld(); renderer.shadowMap.needsUpdate = shadowsDirty; renderer.render(view,camera); placeOverlays(); needsRender = shadowsDirty = false; }
 function sceneHit(event) {
   const rect=host.getBoundingClientRect();
   pointer.set((event.clientX-rect.left)/rect.width*2-1,-(event.clientY-rect.top)/rect.height*2+1);
@@ -381,6 +439,7 @@ function setExpanded(target) {
   for(const dot of dots) dot.button.setAttribute('aria-expanded',String(target===dot.target));
 }
 function openMenu(target) {
+  cancelPendingDoor();
   stopWalking();
   menuOpener=document.activeElement;menuTarget=target;
   $('#action-title').textContent=rules.interactables[target.type].label;
@@ -393,7 +452,7 @@ function closeMenu(restoreFocus=true) {
   actionMenu.hidden=true;menuTarget=null;setExpanded(null);
   if(restoreFocus) menuOpener?.focus({preventScroll:true});
 }
-characterTarget.addEventListener('click',()=>{if(actionMenu.hidden)openMenu(targetOf.get(objects.avatar));else closeMenu();});
+characterTarget.addEventListener('click',()=>{if(actionMenu.hidden)openMenu(targetOf.get(walker.avatar));else closeMenu();});
 actionMenu.addEventListener('keydown',event=>{
   const items=menuItems(),i=items.indexOf(document.activeElement);
   if(event.key==='Tab') {setTimeout(()=>closeMenu(false));return;}
@@ -403,8 +462,10 @@ actionMenu.addEventListener('keydown',event=>{
 });
 document.addEventListener('pointerdown',event=>{if(!actionMenu.hidden&&!actionMenu.contains(event.target))closeMenu(false);});
 let gesture=null;
+function cancelPendingDoor() {if(!door.inside) door.leave();}
 host.addEventListener('pointerdown',event=>{
   if(event.button!==0 || !scene) return;
+  cancelPendingDoor();
   host.focus({preventScroll:true});
   gesture={id:event.pointerId,x:event.clientX,y:event.clientY,azimuth:config.camera.azimuth,elevation:config.camera.elevation,moved:false,dismissing:!actionMenu.hidden};
   host.setPointerCapture(event.pointerId);
@@ -414,7 +475,7 @@ host.addEventListener('pointermove',event=>{
   if(gesture && gesture.id===event.pointerId) {
     const dx=event.clientX-gesture.x,dy=event.clientY-gesture.y;
     if(Math.hypot(dx,dy)>6) gesture.moved=true;
-    if(gesture.moved){config.camera.azimuth=gesture.azimuth-dx*.006;config.camera.elevation=THREE.MathUtils.clamp(gesture.elevation+dy*.003,.28,.95);size();}
+    if(gesture.moved&&!door.inside){config.camera.azimuth=gesture.azimuth-dx*.006;config.camera.elevation=THREE.MathUtils.clamp(gesture.elevation+dy*.003,.28,.95);size();}
   } else {
     const target=interactableAt(event);host.style.cursor=target?'pointer':'grab';characterName.dataset.hover=String(Boolean(target&&isSelf(target)));
   }
@@ -423,7 +484,7 @@ host.addEventListener('pointerleave',()=>{characterName.dataset.hover='false';})
 host.addEventListener('pointerup',event=>{
   if(!gesture || gesture.id!==event.pointerId) return;
   const {moved,dismissing}=gesture;gesture=null;
-  if(moved) save();
+  if(moved) {if(!door.inside) save();}
   else if(dismissing) return; // the first click outside only closes the action menu
   else {
     const target=interactableAt(event);
@@ -431,19 +492,19 @@ host.addEventListener('pointerup',event=>{
     else {const hit=sceneHit(event);if(hit&&walker.goTo(hit.point)){clearTimeout(noticeTimer);$('#notice').hidden=true;}needsRender=true;}
   }
 });
-for(const name of ['pointercancel','lostpointercapture']) host.addEventListener(name,()=>{if(gesture?.moved)save();gesture=null;});
+for(const name of ['pointercancel','lostpointercapture']) host.addEventListener(name,()=>{if(gesture?.moved&&!door.inside)save();gesture=null;});
 document.addEventListener('keydown',event=>{
   if(event.key==='Escape'&&!actionMenu.hidden) {event.preventDefault();closeMenu();return;}
-  if(!walker || settingsDialog.open || event.ctrlKey || event.metaKey || event.altKey || event.target.closest('input,textarea,select,[contenteditable="true"],#action-menu')) return;
-  if(walker.hold(event.code,true))event.preventDefault();
+  if(!walker || $('dialog[open]') || event.ctrlKey || event.metaKey || event.altKey || event.target.closest('input,textarea,select,[contenteditable="true"],#action-menu')) return;
+  if(walker.hold(event.code,true)){cancelPendingDoor();event.preventDefault();}
 });
 document.addEventListener('keyup',event=>{if(walker?.hold(event.code,false))event.preventDefault();});
 function stopWalking(){walker?.stop();needsRender=shadowsDirty=true;}
 window.addEventListener('blur',stopWalking);
-window.addEventListener('pagehide',stopWalking);
+window.addEventListener('pagehide',()=>{stopWalking();photobooth.close();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stopWalking();});
 function zoomBy(delta,commit=true) {config.camera.zoom=THREE.MathUtils.clamp(config.camera.zoom+delta,.7,1.6);size();if(commit)save();}
-host.addEventListener('wheel',event=>{if(!config)return;event.preventDefault();zoomBy(event.deltaY>0?-.05:.05,false);clearTimeout(wheelTimer);wheelTimer=setTimeout(save,200);},{passive:false});
+host.addEventListener('wheel',event=>{if(!config||door.inside)return;event.preventDefault();zoomBy(event.deltaY>0?-.05:.05,false);clearTimeout(wheelTimer);wheelTimer=setTimeout(save,200);},{passive:false});
 $('#turn').onclick=()=>{config.camera.azimuth+=Math.PI/4;size();save();};
 $('#zoom-in').onclick=()=>zoomBy(.1);$('#zoom-out').onclick=()=>zoomBy(-.1);
 $('#home-view').onclick=()=>{config.camera=structuredClone(defaults.camera);size();save();};
@@ -462,7 +523,8 @@ for(const key of ['time','biome','gender','outfit','skin','hair','pants'])for(co
 };
 for(const key of ['cabin','water','flowers','lights','hat','motion'])$('#'+key).onchange=event=>{
   if(key==='hat')config.settings.avatar.hat=event.target.checked;else if(key==='motion')config.settings.motion=event.target.checked;else config.settings.decor[key]=event.target.checked;
-  apply();if(['cabin','water','lights'].includes(key))walker.rebuild();save();multiplayer?.islandChanged();
+  if(key==='cabin'&&!event.target.checked) door.leave();
+  apply();if(['cabin','water','lights'].includes(key))islandWalker.rebuild();save();multiplayer?.islandChanged();
 };
 $('#reset').onclick=()=>{adopt(structuredClone(defaults));save();multiplayer?.islandChanged();notice('Pulau kembali ke konfigurasi awal.');};
 $('#update-island').onclick=()=>{
@@ -493,9 +555,9 @@ function animate(time) {
   requestAnimationFrame(animate);
   if(!scene||document.hidden||time-previous<33)return;
   const elapsed=Math.min((time-previous)*.001,.25),dt=Math.min(elapsed,.05);previous=time;
-  const motion=config.settings.motion&&!reducedMotion.matches;
+  const motion=!door.inside&&config.settings.motion&&!reducedMotion.matches;
   if(motion) for(const controller of controllers.values()) controller.step?.(elapsed); // before the walker, so a rider follows this frame's seat
-  if(walker.update(dt,config.camera.azimuth,reducedMotion.matches))needsRender=shadowsDirty=true;
+  if(walker.update(dt,door.inside?0:config.camera.azimuth,reducedMotion.matches))needsRender=shadowsDirty=true;
   if(multiplayer?.step(dt))needsRender=shadowsDirty=true;
   if(motion) {
     motionTime += elapsed;
@@ -511,7 +573,7 @@ const chat=createChat({button:$('#open-chat'),panel:$('#chat'),log:$('#chat-log'
 const friends=createFriends($('#panel-friends'));
 const multiplayerHost={
   ctx,overlay:$('#lounge'),notice,
-  scene:()=>scene,avatar:()=>objects.avatar,walker:()=>walker,
+  scene:()=>scene,avatar:()=>walker.avatar,walker:()=>walker,
   look:()=>structuredClone(config.settings.avatar),
   snapshotJson:()=>snapshot(),
   redraw:()=>{needsRender=shadowsDirty=true;},
@@ -531,9 +593,6 @@ const multiplayerHost={
 };
 async function start() {
 try {
-  // Login required: no Journal session → go log in on /jurnal, which sends you back here.
-  const session=await json('/api/auth/get-session').catch(error=>{throw new Error(`login belum bisa diperiksa. ${error.message}`);});
-  if(!session?.user){location.replace('/jurnal?next=lounge');return;}
   const response=await fetch(new URL('./lounge.config.json',import.meta.url));if(!response.ok)throw new Error(`Konfigurasi tidak tersedia (${response.status}).`);
   defaults=validateConfig(await response.json());
   let initial=structuredClone(defaults);

@@ -610,13 +610,22 @@ describe("room", () => {
     const { client: b } = await join(guest, owner);
     a.send({ t: "chat", text: "  halo  " });
     a.send({ t: "chat", text: "terlalu cepat" });
+    // A later receipt on this socket's ordered stream fences the rejected chat.
+    a.send({ t: "presence", p: [0, 0, 0], yaw: 0, moving: false });
     for (const client of [a, b])
       expect(await client.next("chat")).toEqual({ t: "chat", id: owner.id, username: owner.username, text: "halo", at: expect.any(Number) });
+    await b.next("presence");
     b.send({ t: "chat", text: "   " });
     b.send({ t: "chat", text: "x".repeat(rules.limits.chatLength + 1) });
     b.send({ t: "chat", text: "😀".repeat(rules.limits.chatLength) });
-    expect((await a.next("chat")).text).toBe("😀".repeat(rules.limits.chatLength));
-    expect(a.count("chat") + b.count("chat")).toBe(1);
+    // Each recipient has its own delivery queue: one receipt cannot fence the
+    // other socket's echo. Await both, then assert no duplicate/invalid chats.
+    for (const client of [a, b])
+      expect(await client.next("chat")).toEqual({
+        t: "chat", id: guest.id, username: guest.username,
+        text: "😀".repeat(rules.limits.chatLength), at: expect.any(Number),
+      });
+    expect(a.count("chat") + b.count("chat")).toBe(0);
     const { welcome } = await join(guest, owner); // b replaced, room never empty
     expect(welcome.chat.map((line: Message) => line.text)).toEqual(["halo", "😀".repeat(rules.limits.chatLength)]);
     await b.closed;
@@ -664,15 +673,28 @@ describe("room", () => {
     );
   });
 
-  test("seventh_player_is_turned_away_full", async () => {
+  test("six_total_share_the_island_five_share_a_door_and_the_seventh_is_refused", async () => {
+    expect(rules.limits.players).toBe(6);
+    const doorSlots = rules.interactables.door.slots;
+    expect(doorSlots).toBe(5);
     const owner = await user();
     const guests = await Promise.all(Array.from({ length: rules.limits.players }, () => user()));
     await room(owner, ...guests.slice(0, rules.limits.players - 1));
-    // Older saved lists can exceed the new cap; room capacity still applies.
+    // A legacy sixth guest row retains island access, but not a seventh room slot.
     await rt.db.prepare("INSERT INTO lounge_guests (owner_id,guest_id,added_at) VALUES (?,?,1)").bind(owner.id, guests.at(-1)!.id).run();
     const { client: host } = await join(owner, owner);
     const clients = [host];
-    for (const guest of guests.slice(0, rules.limits.players - 1)) clients.push((await join(guest, owner)).client);
+    for (const guest of guests.slice(0, -1)) clients.push((await join(guest, owner)).client);
+    const target = `door:${crypto.randomUUID()}`;
+    const members = [owner, ...guests.slice(0, -1)];
+    for (const [index, client] of clients.slice(0, doorSlots).entries()) {
+      client.send({ t: "act", action: "enter", target });
+      const grant = await host.next("objects");
+      expect(grant.target).toBe(target);
+      expect(grant.occupants.sort()).toEqual(members.slice(0, index + 1).map((member) => member.id).sort());
+    }
+    clients.at(-1)!.send({ t: "act", action: "enter", target });
+    expect(await clients.at(-1)!.next("denied")).toEqual({ t: "denied", action: "enter", target, reason: "full" });
     const extra = await connect(guests.at(-1)!, owner);
     expect(await extra.next("bye")).toEqual({ t: "bye", reason: "full" });
     expect((await extra.closed).code).toBe(1000);
@@ -680,6 +702,9 @@ describe("room", () => {
     await host.next("leave");
     const { welcome } = await join(guests.at(-1)!, owner);
     expect(welcome.players).toHaveLength(rules.limits.players);
+    expect(welcome.objects[target].occupants.sort()).toEqual(
+      members.slice(0, doorSlots).filter((member) => member !== guests[0]).map((member) => member.id).sort(),
+    );
     // A full room still lets an already connected user replace their own socket.
     expect((await join(owner, owner)).welcome.players).toHaveLength(rules.limits.players);
     expect(await host.next("bye")).toEqual({ t: "bye", reason: "replaced" });

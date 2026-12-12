@@ -5,12 +5,17 @@
     "person": {"category": "living", "label": "Kamu", "objects": ["avatar"], "actions": ["journal", "pose", "dance"]},
     "swing": {"category": "passive", "label": "Ayunan", "objects": ["swing"], "slots": 1, "actions": ["ride"]},
     "bench": {"category": "passive", "label": "Bangku", "objects": ["bench"], "slots": 2, "actions": ["sit"]},
+    "door": {"category": "passive", "label": "Pintu kabin", "objects": ["cabin-door", "room-door"], "slots": 5, "actions": ["enter"]},
+    "booth": {"category": "passive", "label": "Photobooth", "objects": ["booth"], "actions": ["photo-character", "photo-camera"]},
     "tree": {"category": "passive", "label": "Pohon", "objects": ["tree"], "actions": []}
   },
   "actions": {
     "journal": {"label": "Journal", "icon": "book", "effect": "local", "self": true},
     "pose": {"label": "Pose", "icon": "pose", "effect": "presence", "field": "pose", "self": true, "values": {"stand": "Berdiri", "wave": "Salam", "open": "Rentangkan tangan"}},
     "dance": {"label": "Dance", "icon": "music", "effect": "presence", "field": "pose", "self": true, "values": {"groove": "Goyang", "disco": "Disco", "robot": "Robot", "cheer": "Hore"}},
+    "enter": {"label": "Masuk", "icon": "door", "effect": "occupy", "releaseLabel": "Keluar"},
+    "photo-character": {"label": "Foto karakter", "icon": "camera", "effect": "local"},
+    "photo-camera": {"label": "Foto kamera", "icon": "camera", "effect": "local"},
     "ride": {"label": "Berayun", "icon": "swing", "effect": "occupy", "releaseLabel": "Turun dari ayunan"},
     "sit": {"label": "Duduk", "icon": "bench", "effect": "occupy", "releaseLabel": "Berdiri dari bangku"}
   }
