@@ -68,3 +68,37 @@ momentRoutes.delete("/v1/moments/:id", async (c) => {
   await service.deleteMoment(context(c), parsed.data);
   return c.body(null, 204);
 });
+
+const endpointSchema = z.url({ protocol: /^https$/ }).max(4096);
+const subscriptionSchema = z.object({
+  endpoint: endpointSchema,
+  p256dh: z.string().min(1).max(256),
+  auth: z.string().min(1).max(256),
+}).strict();
+
+momentRoutes.get("/v1/push/key", (c) => {
+  if (!c.env.VAPID_PUBLIC_KEY) throw new Error("Push is not configured");
+  return c.json({ publicKey: c.env.VAPID_PUBLIC_KEY });
+});
+momentRoutes.put("/v1/push/subscriptions", async (c) => {
+  const input = subscriptionSchema.parse(await readJson(c.req.raw));
+  const userId = c.get("actor").userId;
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      `INSERT INTO push_subscriptions(endpoint,user_id,p256dh,auth,created_at) VALUES (?,?,?,?,?)
+       ON CONFLICT(endpoint) DO UPDATE SET user_id=excluded.user_id,p256dh=excluded.p256dh,auth=excluded.auth,
+       created_at=CASE WHEN push_subscriptions.user_id=excluded.user_id THEN push_subscriptions.created_at ELSE excluded.created_at END`,
+    ).bind(input.endpoint, userId, input.p256dh, input.auth, Date.now()),
+    c.env.DB.prepare(
+      `DELETE FROM push_subscriptions WHERE user_id=? AND endpoint NOT IN
+       (SELECT endpoint FROM push_subscriptions WHERE user_id=? ORDER BY created_at DESC,rowid DESC LIMIT 5)`,
+    ).bind(userId, userId),
+  ]);
+  return c.body(null, 204);
+});
+momentRoutes.delete("/v1/push/subscriptions", async (c) => {
+  const input = z.object({ endpoint: endpointSchema }).strict().parse(await readJson(c.req.raw));
+  await c.env.DB.prepare("DELETE FROM push_subscriptions WHERE endpoint=? AND user_id=?")
+    .bind(input.endpoint, c.get("actor").userId).run();
+  return c.body(null, 204);
+});

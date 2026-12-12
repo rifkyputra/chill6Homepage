@@ -11,6 +11,9 @@ import { mediaRoutes } from "./media/routes";
 import { cleanupMedia } from "./media/cleanup";
 import { loungeRoutes } from "./lounge/routes";
 import { momentRoutes } from "./moments/routes";
+import { deliverMomentPush, sendWebPush } from "./moments/deliver";
+import { cleanupMoments } from "./moments/cleanup";
+import type { MomentPushMessage } from "./moments/types";
 
 export { IslandRoom } from "./lounge/room";
 
@@ -145,9 +148,23 @@ app.notFound((c) =>
 );
 export default {
   fetch: app.fetch,
+  async queue(batch: MessageBatch<MomentPushMessage>, env) {
+    for (const message of batch.messages) {
+      try {
+        await deliverMomentPush(env, message.body, {
+          send: (request) => sendWebPush(env, request),
+        }, Date.now());
+        message.ack();
+      } catch {
+        // Transport errors may contain private URLs; retry without logging them.
+        message.retry();
+      }
+    }
+  },
   async scheduled(_event, env) {
     const now = Date.now();
     await cleanupMedia(env, now);
+    await cleanupMoments(env, now);
     await env.DB.batch([
       env.DB.prepare(
         "DELETE FROM request_limits WHERE key IN (SELECT key FROM request_limits WHERE expires_at<? ORDER BY expires_at LIMIT 100)",
@@ -157,4 +174,4 @@ export default {
       ).bind(now - 3600000),
     ]);
   },
-} satisfies ExportedHandler<Env>;
+} satisfies ExportedHandler<Env, MomentPushMessage>;

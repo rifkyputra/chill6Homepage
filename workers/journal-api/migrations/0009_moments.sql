@@ -6,3 +6,6 @@ CREATE TABLE moments (id TEXT PRIMARY KEY NOT NULL, owner_id TEXT NOT NULL REFER
 CREATE INDEX moments_owner_created ON moments(owner_id,created_at,id);
 CREATE TRIGGER moments_media_insert_expiry AFTER INSERT ON moments WHEN NEW.media_id IS NOT NULL BEGIN UPDATE moment_media SET expires_at=max(expires_at,NEW.expires_at) WHERE id=NEW.media_id AND owner_id=NEW.owner_id; END;
 CREATE TRIGGER moments_media_update_expiry AFTER UPDATE OF media_id ON moments WHEN NEW.media_id IS NOT NULL BEGIN UPDATE moment_media SET expires_at=max(expires_at,NEW.expires_at) WHERE id=NEW.media_id AND owner_id=NEW.owner_id; END;
+CREATE TABLE push_subscriptions (endpoint TEXT PRIMARY KEY NOT NULL, user_id TEXT NOT NULL REFERENCES user(id), p256dh TEXT NOT NULL, auth TEXT NOT NULL, created_at INTEGER NOT NULL);
+CREATE INDEX push_subscriptions_user_created ON push_subscriptions(user_id,created_at,endpoint);
+CREATE TABLE moment_push_deliveries (moment_id TEXT NOT NULL REFERENCES moments(id) ON DELETE CASCADE, updated_at INTEGER NOT NULL, guest_id TEXT NOT NULL REFERENCES user(id), PRIMARY KEY (moment_id,updated_at,guest_id));

@@ -18,7 +18,11 @@ export default defineConfig(({ mode }) => {
         logs: { enabled: true, invocationLogs: false },
         traces: { enabled: false },
       },
-      triggers: [triggers.scheduled({ schedule: "23 * * * *" })],
+      triggers: [
+        triggers.scheduled({ schedule: "23 * * * *" }),
+        // Serialize consumers so a queued retry observes the previous success ledger.
+        triggers.queue({ name: "moment-push", maxConcurrency: 1 }),
+      ],
       // One Lounge room per island owner, SQLite-backed storage for persisted object state.
       exports: { IslandRoom: workerExports.durableObject({ storage: "sqlite" }) },
       env: {
@@ -29,6 +33,9 @@ export default defineConfig(({ mode }) => {
         BETTER_AUTH_URL: bindings.text(`https://${host}`),
         ALLOWED_ORIGIN: bindings.text("https://chill6.space"),
         BETTER_AUTH_SECRET: bindings.secret(),
+        VAPID_PUBLIC_KEY: bindings.secret(),
+        VAPID_PRIVATE_KEY: bindings.secret(),
+        VAPID_SUBJECT: bindings.secret(),
       },
     },
   };

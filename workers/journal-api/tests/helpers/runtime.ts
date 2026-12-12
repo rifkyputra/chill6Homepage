@@ -35,6 +35,8 @@ export interface RuntimeOptions {
   port?: number;
   /** Persists D1, R2 and Durable Objects under this directory instead of memory. */
   persistRoot?: string;
+  /** Synthetic environment values for isolated handler tests and local smoke runs. */
+  bindings?: Record<string, string>;
 }
 export async function runtime(options: RuntimeOptions = {}): Promise<Runtime> {
   const rules = options.loungeRules;
@@ -83,6 +85,7 @@ export async function runtime(options: RuntimeOptions = {}): Promise<Runtime> {
       BETTER_AUTH_URL: options.authUrl ?? "http://localhost",
       ALLOWED_ORIGIN: options.origin ?? origin,
       PUSH_SINK: "1",
+      ...options.bindings,
     },
   });
   // Miniflare and Workers publish separate structural binding types.

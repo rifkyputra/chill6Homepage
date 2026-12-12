@@ -6,6 +6,9 @@ export interface Env {
   ISLAND_ROOM: DurableObjectNamespace;
   MOMENT_PUSH: Queue<MomentPushMessage>;
   PUSH_SINK?: "1";
+  VAPID_PUBLIC_KEY?: string;
+  VAPID_PRIVATE_KEY?: string;
+  VAPID_SUBJECT?: string;
   BETTER_AUTH_SECRET: string;
   BETTER_AUTH_URL: string;
   ALLOWED_ORIGIN: string;
