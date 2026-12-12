@@ -3,7 +3,7 @@ import { AppError, invalid, notFound } from "../http/errors";
 import { readBytes, readStream } from "../http/input";
 import * as store from "./store";
 
-const MAX_GUESTS = 50;
+const MAX_GUESTS = 5;
 const MAX_COMPRESSED = 1024 * 1024;
 const MAX_INFLATED = 6 * 1024 * 1024;
 // Private R2 key; never returned to clients.

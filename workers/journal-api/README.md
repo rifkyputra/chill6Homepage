@@ -70,8 +70,8 @@ JSON is at most 300 KiB before parsing; auth bodies at most 32 KiB. Unknown JSON
 | PUT | `/v1/media/:id/content` | Raw JPEG/PNG/WebP body; matching Content-Type, maximum 10 MiB |
 | GET/HEAD | `/v1/media/:id/content` | Authorized image stream; single byte range and conditional HTTP supported |
 | DELETE | `/v1/media/:id` | Author marks an unreferenced asset for cleanup; a saved reference returns 409 |
-| GET | `/v1/lounge/guests` | Your island's guests `{items:[{username,addedAt}]}`, newest first, at most 50 |
-| POST | `/v1/lounge/guests` | Strict `{username}` of an existing account, not yourself; 201 new, 200 already a guest; 404 `USER_NOT_FOUND`; 409 `GUEST_LIMIT` above 50 |
+| GET | `/v1/lounge/guests` | Your island's guests `{items:[{username,addedAt}]}`, newest first; new additions capped at 5 |
+| POST | `/v1/lounge/guests` | Strict `{username}` of an existing account, not yourself; 201 new, 200 already a guest; 404 `USER_NOT_FOUND`; 409 `GUEST_LIMIT` above 5 (`Tamu paling banyak 5 orang.`) |
 | DELETE | `/v1/lounge/guests/:username` | Removes the guest from your own list and disconnects them from your room; repeatable, 204 |
 | GET | `/v1/lounge/visits` | Islands you may visit `{items:[{owner,updatedAt}]}` (`updatedAt` null without a snapshot), newest 100 |
 | PUT | `/v1/lounge/island` | `Content-Type: application/gzip` body; at most 1 MiB compressed and 6 MiB inflated (413), UTF-8 JSON object with `format:"chill6.lounge"` (else 400); returns `{updatedAt,byteSize}` |
@@ -97,6 +97,8 @@ Migration `0007_username_auth.sql` adds the unique/immutable username and rename
 Guests are rows keyed by owner and guest user id (`0008_lounge.sql`, FKs to `user`, owner ≠ guest). The guest cap, existence and self checks are in the inserting statement; snapshot reads, visits and room access use one SQL predicate (owner or listed guest). Snapshots are stored in the private `MEDIA` bucket under `lounge/`, one object per owner, overwritten on upload; keys never leave the backend. The server checks only the gzip/JSON envelope and `format`; browsers validate the scene. Guest and upload writes share the 60 writes/minute allowance.
 
 The Worker authenticates, checks the exact Origin on the upgrade (cross-site WebSocket hijacking) and access in SQL, then forwards the upgrade to the owner's `IslandRoom` (`idFromName(owner user id)`) with the actor's id, username and role. The room re-checks guest rows after accepting, so a removal racing a connect still disconnects. Messages are JSON text, at most 4 KiB; `t` names the type.
+
+Room capacity is 6 people including the owner (`limits.players`); a seventh receives `{t:"bye",reason:"full"}`. Existing saved guest rows are not pruned when the write cap changes.
 
 Client → room: `hello {look:{gender:"male"|"female",outfit:"#rrggbb",skin:"#rrggbb",hat:boolean}}` (first and only once), `presence {p:[x,y,z],yaw,moving}` (finite, within ±100, at most `presencePerSecond` per second), `act {action,target?,value?}`, `release {}`, `chat {text}` (trimmed, 1–`chatLength` code points, one per second). Room → client: `welcome {you,owner,players:[{id,username,role,look,presence,state,occupying}],objects:{[target]:{occupants,state}},chat:[{id,username,text,at}]}`, `join {player}`, `leave {id}`, `presence {id,p,yaw,moving}` (to others), `player {id,state}`, `emote {id,action,target}`, `objects {target,occupants,state}`, `chat {id,username,text,at}`, `denied {action,target,reason:"full"|"forbidden"|"invalid"}` (to the actor) and `bye {reason}` before a close: `full` (more than `limits.players` users), `replaced` (same user connected again), `removed` (guest removed) or `abuse` (close code 1008). Ids are user ids; `owner` is the owner's username.
 

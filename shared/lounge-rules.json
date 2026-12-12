@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "limits": {"players": 5, "chatLength": 300, "chatHistory": 50, "presencePerSecond": 12, "objects": 200},
+  "limits": {"players": 6, "chatLength": 300, "chatHistory": 50, "presencePerSecond": 12, "objects": 200},
   "interactables": {
     "person": {"category": "living", "label": "Kamu", "objects": ["avatar"], "actions": ["journal", "pose", "dance"]},
     "swing": {"category": "passive", "label": "Ayunan", "objects": ["swing"], "slots": 1, "actions": ["ride"]},

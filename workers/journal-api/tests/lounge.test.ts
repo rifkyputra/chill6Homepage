@@ -149,6 +149,17 @@ describe("guest list", () => {
     expect(await (await rt.request("/v1/lounge/guests", owner.cookie)).json()).toEqual({ items: [] });
   });
 
+  test("sixth_guest_is_rejected", async () => {
+    const owner = await user();
+    for (let n = 0; n < 5; n++)
+      expect((await addGuest(owner, (await user()).username)).status).toBe(201);
+    const sixth = await addGuest(owner, (await user()).username);
+    expect(sixth.status).toBe(409);
+    const { error } = await sixth.json<ErrorBody>();
+    expect(error.code).toBe("GUEST_LIMIT");
+    expect(error.message).toBe("Tamu paling banyak 5 orang.");
+  });
+
   test("guest_input_rejects_unknown_self_malformed_extra_and_cross_origin", async () => {
     const owner = await user(),
       guest = await user();
@@ -195,7 +206,7 @@ describe("guest list", () => {
   test("guest_cap_is_enforced_in_sql_and_existing_guests_stay_idempotent", async () => {
     const owner = await user(),
       extra = await user();
-    const guests = await Promise.all(Array.from({ length: 50 }, () => user()));
+    const guests = await Promise.all(Array.from({ length: 5 }, () => user()));
     await rt.db.batch(
       guests.map((guest, index) =>
         rt.db.prepare("INSERT INTO lounge_guests (owner_id,guest_id,added_at) VALUES (?,?,?)").bind(owner.id, guest.id, index + 1),
@@ -206,8 +217,8 @@ describe("guest list", () => {
     expect((await full.json<ErrorBody>()).error.code).toBe("GUEST_LIMIT");
     expect((await addGuest(owner, guests[3].username)).status).toBe(200);
     const list = await (await rt.request("/v1/lounge/guests", owner.cookie)).json<{ items: { username: string; addedAt: number }[] }>();
-    expect(list.items).toHaveLength(50);
-    expect(list.items[0]).toEqual({ username: guests[49].username, addedAt: 50 });
+    expect(list.items).toHaveLength(5);
+    expect(list.items[0]).toEqual({ username: guests[4].username, addedAt: 5 });
     expect((await rt.request(`/v1/lounge/guests/${guests[0].username}`, owner.cookie, "DELETE")).status).toBe(204);
     expect((await addGuest(owner, extra.username)).status).toBe(201);
   });
@@ -653,10 +664,12 @@ describe("room", () => {
     );
   });
 
-  test("sixth_player_is_turned_away_full", async () => {
+  test("seventh_player_is_turned_away_full", async () => {
     const owner = await user();
     const guests = await Promise.all(Array.from({ length: rules.limits.players }, () => user()));
-    await room(owner, ...guests);
+    await room(owner, ...guests.slice(0, rules.limits.players - 1));
+    // Older saved lists can exceed the new cap; room capacity still applies.
+    await rt.db.prepare("INSERT INTO lounge_guests (owner_id,guest_id,added_at) VALUES (?,?,1)").bind(owner.id, guests.at(-1)!.id).run();
     const { client: host } = await join(owner, owner);
     const clients = [host];
     for (const guest of guests.slice(0, rules.limits.players - 1)) clients.push((await join(guest, owner)).client);
