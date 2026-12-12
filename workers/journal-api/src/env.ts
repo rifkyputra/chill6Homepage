@@ -1,7 +1,11 @@
+import type { MomentPushMessage } from "./moments/types";
+
 export interface Env {
   DB: D1Database;
   MEDIA: R2Bucket;
   ISLAND_ROOM: DurableObjectNamespace;
+  MOMENT_PUSH: Queue<MomentPushMessage>;
+  PUSH_SINK?: "1";
   BETTER_AUTH_SECRET: string;
   BETTER_AUTH_URL: string;
   ALLOWED_ORIGIN: string;

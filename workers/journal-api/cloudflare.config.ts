@@ -25,6 +25,7 @@ export default defineConfig(({ mode }) => {
         DB: bindings.d1({ name: `chill6-journal${suffix}` }),
         MEDIA: bindings.r2({ name: `chill6-journal-private${suffix}` }),
         ISLAND_ROOM: bindings.durableObject({ worker: name, exportName: "IslandRoom" }),
+        MOMENT_PUSH: bindings.queue({ name: "moment-push" }),
         BETTER_AUTH_URL: bindings.text(`https://${host}`),
         ALLOWED_ORIGIN: bindings.text("https://chill6.space"),
         BETTER_AUTH_SECRET: bindings.secret(),

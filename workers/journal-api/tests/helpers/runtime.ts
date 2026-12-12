@@ -82,6 +82,7 @@ export async function runtime(options: RuntimeOptions = {}): Promise<Runtime> {
       BETTER_AUTH_SECRET: secret,
       BETTER_AUTH_URL: options.authUrl ?? "http://localhost",
       ALLOWED_ORIGIN: options.origin ?? origin,
+      PUSH_SINK: "1",
     },
   });
   // Miniflare and Workers publish separate structural binding types.
@@ -90,6 +91,7 @@ export async function runtime(options: RuntimeOptions = {}): Promise<Runtime> {
     .filter((f) => f.endsWith(".sql"))
     .sort())
     await db.exec(await readFile(`migrations/${file}`, "utf8"));
+  await db.exec("CREATE TABLE IF NOT EXISTS moment_push_sink(body TEXT NOT NULL)");
   async function user(name: string) {
     const id = randomUUID(),
       token = randomUUID(),

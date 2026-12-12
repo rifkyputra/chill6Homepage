@@ -7,3 +7,11 @@ export interface MomentView {
   text: string | null;
   mediaId: string | null;
 }
+
+export interface MomentPushMessage {
+  v: 1;
+  momentId: string;
+  ownerId: string;
+  kind: "created" | "replaced";
+  updatedAt: number;
+}

@@ -23,8 +23,9 @@ function env(media = bucket): Env {
   return {
     DB: rt.db,
     MEDIA: media,
-    // Cleanup never touches rooms.
+    // Cleanup never touches rooms or the moment queue.
     ISLAND_ROOM: undefined as unknown as DurableObjectNamespace,
+    MOMENT_PUSH: undefined as unknown as Env["MOMENT_PUSH"],
     BETTER_AUTH_SECRET: "",
     BETTER_AUTH_URL: "",
     ALLOWED_ORIGIN: "",

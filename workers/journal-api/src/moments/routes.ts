@@ -5,6 +5,7 @@ import { invalid } from "../http/errors";
 import { readJson } from "../http/input";
 import * as service from "./service";
 import * as media from "./media";
+import { publishMomentPush } from "./publish";
 
 export const momentRoutes = new Hono<AppEnv>();
 const saveSchema = z.object({
@@ -35,10 +36,24 @@ momentRoutes.on(["GET", "HEAD"], "/v1/moments/media/:id/content", async (c) => {
 momentRoutes.put("/v1/moments/today", async (c) => {
   const parsed = saveSchema.safeParse(await readJson(c.req.raw));
   if (!parsed.success) invalid();
-  const result = await service.saveToday(context(c), {
+  const ctx = context(c);
+  const result = await service.saveToday(ctx, {
     text: parsed.data.text ?? null,
     mediaId: parsed.data.mediaId ?? null,
   });
+  if (result.changed) {
+    try {
+      await publishMomentPush(c.env, {
+        v: 1,
+        momentId: result.moment.id,
+        ownerId: ctx.actor.userId,
+        kind: result.created ? "created" : "replaced",
+        updatedAt: ctx.now,
+      });
+    } catch {
+      console.error(JSON.stringify({ code: "MOMENT_PUSH_FAILED", requestId: c.get("requestId") }));
+    }
+  }
   return c.json(result.moment, result.created ? 201 : 200);
 });
 momentRoutes.get("/v1/moments", async (c) =>

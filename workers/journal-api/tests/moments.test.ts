@@ -1,12 +1,14 @@
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { jakartaDate } from "../src/moments/day";
 import * as momentService from "../src/moments/service";
 import { readPhoto } from "../src/moments/media";
 import { AppError } from "../src/http/errors";
-import type { RequestContext } from "../src/env";
+import type { AppEnv, Env, RequestContext } from "../src/env";
 import type { MomentView } from "../src/moments/types";
 import { MAX_IMAGE_BYTES } from "../src/media/images";
 import { runtime, origin, type Runtime, type TestUser } from "./helpers/runtime";
+import { Hono } from "hono";
+import { momentRoutes } from "../src/moments/routes";
 
 let rt: Runtime;
 beforeAll(async () => {
@@ -43,6 +45,122 @@ function uploadPhoto(owner: TestUser, id: string, bytes: Uint8Array = png, type 
 
 const life = 259200000;
 describe("moments", () => {
+
+  async function queued(owner: TestUser) {
+    const { results } = await rt.db.prepare(
+      "SELECT body FROM moment_push_sink WHERE json_extract(body,'$.ownerId')=? ORDER BY rowid",
+    ).bind(owner.id).all<{ body: string }>();
+    return results.map(({ body }) => JSON.parse(body));
+  }
+  async function message(owner: TestUser, moment: MomentView, kind: "created" | "replaced") {
+    const row = await rt.db.prepare("SELECT updated_at FROM moments WHERE id=?")
+      .bind(moment.id).first<{ updated_at: number }>();
+    return { v: 1, momentId: moment.id, ownerId: owner.id, kind, updatedAt: row!.updated_at };
+  }
+
+  test("queues only changed saves, with metadata only and a fresh id after deletion", async () => {
+    const owner = await user();
+    const created = await save(owner, { text: "first" });
+    expect(created.status).toBe(201);
+    const first = await created.json<MomentView>();
+    const firstMessage = await message(owner, first, "created");
+    expect(await queued(owner)).toEqual([firstMessage]);
+    expect((await queued(owner))[0]).not.toHaveProperty("text");
+
+    const replaced = await save(owner, { text: "second" });
+    expect(replaced.status).toBe(200);
+    const second = await replaced.json<MomentView>();
+    expect(second.id).toBe(first.id);
+    const replacementMessage = await message(owner, second, "replaced");
+    expect(await queued(owner)).toEqual([firstMessage, replacementMessage]);
+    expect((await save(owner, { text: "  second  " })).status).toBe(200);
+    expect(await queued(owner)).toEqual([firstMessage, replacementMessage]);
+    expect((await rt.request(`/v1/moments/${first.id}`, owner.cookie, "DELETE")).status).toBe(204);
+    expect(await queued(owner)).toEqual([firstMessage, replacementMessage]);
+
+    const recreated = await save(owner, { text: "second" });
+    expect(recreated.status).toBe(201);
+    const next = await recreated.json<MomentView>();
+    expect(next.id).not.toBe(first.id);
+    expect(await queued(owner)).toEqual([firstMessage, replacementMessage, await message(owner, next, "created")]);
+  });
+
+  test("a new photo publishes a replacement even when the sentence is unchanged", async () => {
+    const owner = await user();
+    const first = await (await save(owner, { text: "same" })).json<MomentView>();
+    const firstMessage = await message(owner, first, "created");
+    const photo = await reservePhoto(owner);
+    expect((await uploadPhoto(owner, photo.id)).status).toBe(200);
+    const replacement = await save(owner, { text: "same", mediaId: photo.id });
+    expect(replacement.status).toBe(200);
+    const next = await replacement.json<MomentView>();
+    const replacementMessage = await message(owner, next, "replaced");
+    expect(await queued(owner)).toEqual([firstMessage, replacementMessage]);
+    expect((await save(owner, { text: "same", mediaId: photo.id })).status).toBe(200);
+    expect(await queued(owner)).toEqual([firstMessage, replacementMessage]);
+  });
+
+  test("concurrent identical saves publish only the creation", async () => {
+    const owner = await user();
+    const responses = await Promise.all([save(owner, { text: "same" }), save(owner, { text: "same" })]);
+    expect(responses.map(({ status }) => status).sort()).toEqual([200, 201]);
+    const moments = await Promise.all(responses.map((response) => response.json<MomentView>()));
+    expect(moments[0].id).toBe(moments[1].id);
+    const events = await queued(owner);
+    expect(events).toEqual([{
+      v: 1, momentId: moments[0].id, ownerId: owner.id, kind: "created",
+      updatedAt: moments[responses.findIndex(({ status }) => status === 201)].createdAt,
+    }]);
+  });
+
+  test("a queue failure occurs after commit, keeps the save readable, and is not replayed", async () => {
+    const owner = await user();
+    const app = new Hono<AppEnv>();
+    app.use("*", async (c, next) => {
+      c.set("actor", { userId: owner.id, username: owner.username });
+      c.set("requestId", crypto.randomUUID());
+      await next();
+    });
+    app.route("/", momentRoutes);
+    let sends = 0;
+    let committed = false;
+    const env = {
+      ...await rt.mf.getBindings(),
+      DB: rt.db,
+      PUSH_SINK: undefined,
+      MOMENT_PUSH: {
+        async send(message: { momentId: string; ownerId: string }) {
+          sends++;
+          const row = await rt.db.prepare("SELECT id FROM moments WHERE id=? AND owner_id=?")
+            .bind(message.momentId, message.ownerId).first();
+          committed = row !== null;
+          throw new Error("queue unavailable");
+        },
+      },
+    } as unknown as Env;
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const response = await app.fetch(new Request("http://localhost/v1/moments/today", {
+        method: "PUT",
+        headers: { Origin: origin, Cookie: owner.cookie, "Content-Type": "application/json" },
+        body: JSON.stringify({ text: "saved despite failure" }),
+      }), env);
+      expect(response.status).toBe(201);
+      const moment = await response.json<MomentView>();
+      expect(await list(owner)).toEqual({ items: [moment] });
+      expect(committed).toBe(true);
+      expect(sends).toBe(1);
+      expect(log.mock.calls).toHaveLength(1);
+      expect(log.mock.calls[0]).toHaveLength(1);
+      expect(JSON.parse(log.mock.calls[0][0])).toEqual({
+        code: "MOMENT_PUSH_FAILED", requestId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      });
+      expect((await save(owner, { text: "saved despite failure" })).status).toBe(200);
+      expect(await queued(owner)).toEqual([]);
+    } finally {
+      log.mockRestore();
+    }
+  });
   test("Jakarta date changes at 17:00 UTC", () => {
     expect(jakartaDate(Date.UTC(2026, 11, 12, 16, 59))).toBe("2026-12-12");
     expect(jakartaDate(Date.UTC(2026, 11, 12, 17, 30))).toBe("2026-12-13");
