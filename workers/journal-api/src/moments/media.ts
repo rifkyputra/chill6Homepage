@@ -2,8 +2,10 @@ import type { RequestContext } from "../env";
 import { AppError, notFound } from "../http/errors";
 import { readImage } from "../media/images";
 import { MOMENT_LIFE_MS } from "./types";
+import { requireMomentRead } from "./service";
 
 interface Photo {
+  owner_id: string;
   object_key: string;
   mime: string | null;
   byte_size: number | null;
@@ -60,9 +62,10 @@ export async function uploadPhoto(ctx: RequestContext, id: string, request: Requ
 export async function readPhoto(ctx: RequestContext, id: string, request: Request, bucket: R2Bucket): Promise<Response> {
   // Authorize before touching R2, including HEAD requests.
   const photo = await ctx.db.prepare(
-    "SELECT object_key,mime,byte_size FROM moment_media WHERE id=? AND owner_id=? AND state='ready' AND expires_at>?",
-  ).bind(id, ctx.actor.userId, ctx.now).first<Photo>();
+    "SELECT owner_id,object_key,mime,byte_size FROM moment_media WHERE id=? AND state='ready' AND expires_at>?",
+  ).bind(id, ctx.now).first<Photo>();
   if (!photo || !photo.mime || photo.byte_size === null) notFound();
+  await requireMomentRead(ctx, photo.owner_id);
   let body: ReadableStream | null = null;
   if (request.method === "HEAD") {
     const object = await bucket.head(photo.object_key);

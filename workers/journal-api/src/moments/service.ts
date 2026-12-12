@@ -1,5 +1,6 @@
 import type { RequestContext } from "../env";
-import { AppError, invalid } from "../http/errors";
+import { AppError, invalid, notFound } from "../http/errors";
+import { isGuest } from "../lounge/store";
 import { jakartaDate } from "./day";
 import { MOMENT_LIFE_MS, type MomentView } from "./types";
 
@@ -36,9 +37,37 @@ export async function deleteMoment(ctx: RequestContext, id: string): Promise<voi
 }
 
 export async function listOwn(ctx: RequestContext): Promise<MomentView[]> {
+  return listForOwner(ctx, ctx.actor.userId);
+}
+
+async function listForOwner(ctx: RequestContext, ownerId: string): Promise<MomentView[]> {
   const { results } = await ctx.db.prepare(
     `SELECT id,created_at AS createdAt,expires_at AS expiresAt,text,media_id AS mediaId
      FROM moments WHERE owner_id=? AND expires_at>? ORDER BY created_at,id`,
-  ).bind(ctx.actor.userId, ctx.now).all<MomentView>();
+  ).bind(ownerId, ctx.now).all<MomentView>();
+  return results;
+}
+
+export async function requireMomentRead(ctx: RequestContext, ownerId: string): Promise<void> {
+  if (ownerId === ctx.actor.userId) return;
+  if (!await isGuest(ctx.db, ownerId, ctx.actor.userId)) notFound();
+  const living = await ctx.db.prepare("SELECT 1 FROM moments WHERE owner_id=? AND expires_at>? LIMIT 1")
+    .bind(ctx.actor.userId, ctx.now).first();
+  if (!living) throw new AppError("MOMENT_WINDOW", 403, "Buat momen yang masih aktif untuk melihat momen pulau.");
+}
+
+export async function listIsland(ctx: RequestContext, ownerUsername: string): Promise<MomentView[]> {
+  const owner = await ctx.db.prepare("SELECT id FROM user WHERE username=?")
+    .bind(ownerUsername).first<{ id: string }>();
+  if (!owner) notFound();
+  await requireMomentRead(ctx, owner.id);
+  return listForOwner(ctx, owner.id);
+}
+
+export async function momentGuests(db: D1Database, ownerId: string): Promise<{ id: string; username: string }[]> {
+  const { results } = await db.prepare(
+    `SELECT u.id,u.username FROM lounge_guests g JOIN user u ON u.id=g.guest_id
+     WHERE g.owner_id=? ORDER BY g.added_at DESC,u.username ASC LIMIT 5`,
+  ).bind(ownerId).all<{ id: string; username: string }>();
   return results;
 }

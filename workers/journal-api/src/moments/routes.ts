@@ -44,6 +44,9 @@ momentRoutes.put("/v1/moments/today", async (c) => {
 momentRoutes.get("/v1/moments", async (c) =>
   c.json({ items: await service.listOwn(context(c)) }),
 );
+momentRoutes.get("/v1/lounge/islands/:owner/moments", async (c) =>
+  c.json({ items: await service.listIsland(context(c), c.req.param("owner")) }),
+);
 momentRoutes.delete("/v1/moments/:id", async (c) => {
   const parsed = idSchema.safeParse(c.req.param("id"));
   if (!parsed.success) invalid();

@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { jakartaDate } from "../src/moments/day";
+import * as momentService from "../src/moments/service";
 import type { MomentView } from "../src/moments/types";
 import { MAX_IMAGE_BYTES } from "../src/media/images";
 import { runtime, origin, type Runtime, type TestUser } from "./helpers/runtime";
@@ -142,6 +143,95 @@ describe("moments", () => {
     expect((await rt.request(`/v1/media/${reserved.id}/content`, owner.cookie)).status).toBe(404);
   });
 
+  test("island lists and photos require a current guest with any living own moment", async () => {
+    const owner = await user(), guest = await user(), stranger = await user();
+    const islandPath = `/v1/lounge/islands/${owner.username}/moments`;
+    const { id } = await reservePhoto(owner);
+    expect((await uploadPhoto(owner, id)).status).toBe(200);
+    const moment = await (await save(owner, { mediaId: id })).json<MomentView>();
+    const photoPath = `/v1/moments/media/${id}/content`;
+    expect((await rt.request("/v1/lounge/guests", owner.cookie, "POST", { username: guest.username })).status).toBe(201);
+
+    async function denied(viewer: TestUser, status: number, code: string) {
+      for (const [path, method] of [[islandPath, "GET"], [photoPath, "GET"], [photoPath, "HEAD"]]) {
+        const response = await rt.request(path, viewer.cookie, method);
+        expect(response.status).toBe(status);
+        expect(response.headers.get("Cache-Control")).toContain("no-store");
+        if (method !== "HEAD")
+          expect((await response.json<{ error: { code: string } }>()).error.code).toBe(code);
+        else expect((await response.arrayBuffer()).byteLength).toBe(0);
+      }
+    }
+    async function allowed(viewer: TestUser) {
+      const response = await rt.request(islandPath, viewer.cookie);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ items: [moment] });
+      for (const method of ["GET", "HEAD"]) {
+        const photo = await rt.request(photoPath, viewer.cookie, method);
+        expect(photo.status).toBe(200);
+        expect(photo.headers.get("Content-Type")).toBe("image/png");
+        expect(photo.headers.get("Cache-Control")).toContain("no-store");
+        const bytes = new Uint8Array(await photo.arrayBuffer());
+        expect(method === "HEAD" ? bytes.length === 0 : bytes.length === png.length && bytes.every((value, i) => value === png[i])).toBe(true);
+      }
+    }
+
+    // The owner is exempt from both the guest-row and caller-window requirements.
+    await allowed(owner);
+    await denied(guest, 403, "MOMENT_WINDOW");
+    await denied(stranger, 404, "NOT_FOUND");
+    expect((await save(stranger, { text: "stranger window" })).status).toBe(201);
+    await denied(stranger, 404, "NOT_FOUND");
+
+    const own = await (await save(guest, { text: "guest window" })).json<MomentView>();
+    await allowed(guest);
+    // A living moment from yesterday opens the window even with an expired row today.
+    await rt.db.prepare("UPDATE moments SET created_at=? WHERE id=?")
+      .bind(own.createdAt - 86400000, own.id).run();
+    const expiredToday = await (await save(guest, { text: "expired today" })).json<MomentView>();
+    await rt.db.prepare("UPDATE moments SET expires_at=? WHERE id=?")
+      .bind(Date.now() - 1, expiredToday.id).run();
+    await allowed(guest);
+    await rt.db.prepare("UPDATE moments SET expires_at=? WHERE id=?")
+      .bind(Date.now() - 1, own.id).run();
+    await denied(guest, 403, "MOMENT_WINDOW");
+    await allowed(owner);
+    expect((await save(guest, { text: "new window" })).status).toBe(201);
+    await allowed(guest);
+    expect((await rt.request(`/v1/lounge/guests/${guest.username}`, owner.cookie, "DELETE")).status).toBe(204);
+    await denied(guest, 404, "NOT_FOUND");
+  });
+
+  test("owners may list an empty island and island reads hide unknown owners", async () => {
+    const owner = await user();
+    const path = `/v1/lounge/islands/${owner.username}/moments`;
+    const empty = await rt.request(path, owner.cookie);
+    expect(empty.status).toBe(200);
+    expect(await empty.json()).toEqual({ items: [] });
+    expect((await rt.request(path)).status).toBe(401);
+    expect((await rt.request("/v1/lounge/islands/unknown_owner/moments", owner.cookie)).status).toBe(404);
+  });
+
+  test("momentGuests returns the newest five with username tie-breaking without removing the sixth", async () => {
+    const owner = await user();
+    const guests = await Promise.all(["oldest", "bravo", "charlie", "delta", "zulu", "alpha"].map((name) => rt.user(name)));
+    const now = Date.now();
+    for (const [index, guest] of guests.entries())
+      await rt.db.prepare("INSERT INTO lounge_guests (owner_id,guest_id,added_at) VALUES (?,?,?)")
+        .bind(owner.id, guest.id, now + Math.min(index, 4)).run();
+    const expected = [guests[5], guests[4], guests[3], guests[2], guests[1]]
+      .map(({ id, username }) => ({ id, username }));
+    expect(await momentService.momentGuests(rt.db, owner.id)).toEqual(expected);
+    expect(await rt.db.prepare("SELECT count(*) AS count FROM lounge_guests WHERE owner_id=?")
+      .bind(owner.id).first()).toEqual({ count: 6 });
+    // The limit is for recipients, not a replacement for current guest membership.
+    expect((await save(guests[0], { text: "oldest guest window" })).status).toBe(201);
+    const response = await rt.request(`/v1/lounge/islands/${owner.username}/moments`, guests[0].cookie);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ items: [] });
+    expect(await momentService.momentGuests(rt.db, guests[0].id)).toEqual([]);
+  });
+
   test("rejects non-images and 11 MiB uploads without making them attachable", async () => {
     const owner = await user();
     for (const [bytes, type, status] of [
@@ -220,6 +310,9 @@ describe("moments", () => {
     const other = await user();
     await save(other, { text: "private" });
     expect(await list(owner)).toEqual({ items: [older, today] });
+    const island = await rt.request(`/v1/lounge/islands/${owner.username}/moments`, owner.cookie);
+    expect(island.status).toBe(200);
+    expect(await island.json()).toEqual({ items: [older, today] });
   });
 
   test("an expired row from today is not replaced", async () => {

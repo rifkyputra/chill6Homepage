@@ -12,7 +12,7 @@ Product/privacy contract: [approved design](../../docs/superpowers/specs/2026-12
 - `media`: entry-owned images, upload claims, authorized streaming and recoverable cleanup. R2 keys never leave the backend.
 - `preferences`: viewer theme, independent of authored document style.
 - `lounge`: island guest lists, private island snapshots and the `IslandRoom` Durable Object (one per owner, hibernating WebSockets). Every interactable, action, effect and limit comes from [`shared/lounge-rules.json`](../../shared/lounge-rules.json), imported at build time; the server only knows the generic effects. Contract: [Lounge multiplayer design](../../docs/superpowers/specs/2026-12-09-lounge-multiplayer-design.md).
-- `moments`: owner-only, 72-hour text/photo moments and private photo uploads; same-Jakarta-day replacement keeps the original lifetime. No queue or room notifications.
+- `moments`: 72-hour text/photo moments, readable by their owner or current island guests with a living own moment, and private photo uploads; same-Jakarta-day replacement keeps the original lifetime. No queue or room notifications.
 - `http`: bounded input, exact-origin CORS, errors and shared D1 abuse counters. No generic repository or remote-service abstraction.
 
 Authorization is present in the final SQL statement, not only an earlier lookup. Multi-statement invitation acceptance uses a D1 batch: a constraint failure rolls back; the immediate membership insert is also guarded by `changes()=1` because a zero-row UPDATE is not an error.
@@ -80,10 +80,11 @@ JSON is at most 300 KiB before parsing; auth bodies at most 32 KiB. Unknown JSON
 | GET | `/v1/lounge/islands/:owner/room` | WebSocket upgrade: exact `Origin` (403), session (401), owner or current guest (404), `Upgrade: websocket` (426) |
 | PUT | `/v1/moments/today` | Strict `{text?,mediaId?}`; requires trimmed text (1–140 Unicode code points) or a ready own photo; 201 create, 200 replace; missing, expired or not-ready photo returns 409 `MEDIA_NOT_READY` |
 | GET | `/v1/moments` | Your unexpired moments `{items:MomentView[]}`, oldest first |
+| GET | `/v1/lounge/islands/:owner/moments` | The owner's unexpired moments `{items:MomentView[]}`, oldest first; owner always allowed; current guests need any unexpired own moment (403 `MOMENT_WINDOW` otherwise); non-guests or unknown owner 404 |
 | DELETE | `/v1/moments/:id` | Deletes only your own moment; repeatable, 204; no notifications |
 | POST | `/v1/moments/media` | Empty body or strict `{}`; reserves a private photo, 201 `{id,expiresAt}` |
 | PUT | `/v1/moments/media/:id/content` | JPEG/PNG/WebP bytes, matching Content-Type, at most 10 MiB; returns `{id,state:"ready",mime,byteSize}`; invalid image 400, too large 413, foreign/missing slot 404, unavailable own slot 409 |
-| GET / HEAD | `/v1/moments/media/:id/content` | Ready, unexpired photo bytes/metadata for the owner only; otherwise 404 |
+| GET / HEAD | `/v1/moments/media/:id/content` | Ready, unexpired photo bytes/metadata for the owner or a current guest with any unexpired own moment; guest without a window 403 `MOMENT_WINDOW`; non-guest or unavailable photo 404 |
 
 Create book/entry IDs are client UUIDs. A retry returns the existing permitted resource without overwriting it (200 instead of 201); another user's or tombstoned ID is a generic conflict. A personal-book create with a different new ID returns the existing live personal book.
 
@@ -121,7 +122,9 @@ Text validation counts 1–140 Unicode code points after JavaScript trimming, in
 
 Photo reservations expire after 259200000 ms. Uploads use the shared `readImage` validator and its 10 MiB limit; only complete JPEG, PNG and WebP containers with matching Content-Type are accepted. Upload claims prevent concurrent overwrites and ready photos are immutable. Private R2 keys are `moments/{ownerId}/{mediaId}` and never appear in API responses. Moment photos do not create journal `media_assets` or use the journal upload endpoint. Attaching a photo atomically extends its availability to cover the moment's original expiry if needed, without extending the moment itself.
 
-Lists filter expiry at read time and sort by creation timestamp then id ascending; they return `{items}` without pagination. Deletes are owner-scoped and idempotent. Photo reads are owner-only, including HEAD, and filter media expiry at read time. All routes inherit session authentication, mutation Origin checks and private no-store headers. There is no queue, ring, push sink or physical expiry cleanup.
+Lists filter expiry at read time and sort by creation timestamp then id ascending; they return `{items}` without pagination. Deletes are owner-scoped and idempotent. Island lists and photo reads (including HEAD) always allow the owner; other callers need a current `lounge_guests` row and any own moment with `expires_at > now`, not necessarily today's. A non-guest gets 404 before the window check; a guest without a living own moment gets 403 `MOMENT_WINDOW`. The shared check runs on each request before reading moment content or touching R2, so guest removal closes the next read. Photo reads also filter media expiry at read time. All routes inherit session authentication, mutation Origin checks and private no-store headers. There is no queue, ring, push sink or physical expiry cleanup.
+
+`momentGuests(db, ownerId)` returns `{id,username}` for at most five current guests, ordered by `added_at DESC, username ASC`. This is a read-only bound: extra rows inserted through SQL stay in the table and remain guest memberships. It does not change the Lounge guest-add cap or room player limit.
 
 
 ## Document V1
