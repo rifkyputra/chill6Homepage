@@ -10,9 +10,9 @@
     <link rel="canonical" href="https://chill6.space/lounge" />
     <meta property="og:url" content="https://chill6.space/lounge" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ffe139'/%3E%3Ctext x='9' y='24' font-family='sans-serif' font-weight='bold' font-size='24'%3Ec%3C/text%3E%3C/svg%3E">
-  <script type="module" crossorigin src="/assets/lounge-C5CFfBbE.js"></script>
-  <link rel="modulepreload" crossorigin href="/assets/modulepreload-polyfill-B5Qt9EMX.js">
-  <link rel="stylesheet" crossorigin href="/assets/lounge-Dk2xqbGc.css">
+  <script type="module" crossorigin src="/assets/lounge-WsxhtxwE.js"></script>
+  <link rel="modulepreload" crossorigin href="/assets/journal-api-D1wKiHho.js">
+  <link rel="stylesheet" crossorigin href="/assets/lounge-Dg3Eij25.css">
 <link rel="manifest" href="/manifest.webmanifest"><script id="vite-plugin-pwa:register-sw" src="/registerSW.js"></script>
 <meta name="theme-color" content="#141212">
 <link rel="icon" href="/favicon.ico" sizes="48x48">
@@ -38,6 +38,10 @@
 <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
 <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4Z"/></symbol>
 <symbol id="i-send" viewBox="0 0 24 24"><path d="m4 12 16-8-6 16-2-6Z"/></symbol>
+<symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/></symbol>
+<symbol id="i-bench" viewBox="0 0 24 24"><path d="M3 12h18M4 8h16M5 12v6M19 12v6M5 8V5M19 8V5"/></symbol>
+<symbol id="i-door" viewBox="0 0 24 24"><path d="M3 21h18M6 21V4h12v17M14 13h1"/></symbol>
+<symbol id="i-camera" viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3Z"/><circle cx="12" cy="13" r="4"/></symbol>
 <symbol id="i-swing" viewBox="0 0 24 24"><path d="M3 21 6 3h12l3 18M9 3v11M15 3v11M7 14h10"/></symbol>
 </defs></svg>
 <main id="lounge" aria-label="Lounge Chill6">
@@ -48,6 +52,7 @@
 </header>
 <div class="world-info"><svg><use href="#i-leaf"/></svg><span id="world-name">Taman senja</span><span class="info-divider"></span><span class="private-label">Personal island</span></div>
 <button id="open-settings" class="gear-button" aria-label="Buka pengaturan pulau" aria-haspopup="dialog"><svg><use href="#i-gear"/></svg><span>Pengaturan</span></button>
+<button id="open-moments" class="moment-button" aria-haspopup="dialog" aria-controls="moments-sheet">Momen</button>
 <button id="open-chat" class="chat-button" aria-label="Buka chat pulau" aria-controls="chat" aria-expanded="false" hidden><svg><use href="#i-chat"/></svg><span>Chat</span><b id="chat-count" hidden>0</b></button>
 <section id="chat" class="chat-box" aria-labelledby="chat-title" hidden><div class="chat-top"><h2 id="chat-title">Chat pulau</h2><button id="close-chat" class="icon-button" aria-label="Tutup chat"><svg><use href="#i-x"/></svg></button></div><ol id="chat-log" aria-live="polite"></ol><p class="chat-note">Hanya untuk yang ada di pulau ini. Tidak disimpan.</p><form id="chat-form"><input id="chat-input" maxlength="300" autocomplete="off" aria-label="Tulis pesan" placeholder="Tulis pesan…"><button class="primary" aria-label="Kirim"><svg><use href="#i-send"/></svg></button></form></section>
 <button id="character-target" aria-label="Buka aksi karakter" aria-haspopup="menu" aria-controls="action-list" aria-expanded="false"><span>Aksi</span></button>
@@ -78,17 +83,19 @@
 </section>
 <section id="panel-avatar" role="tabpanel" aria-labelledby="tab-avatar" hidden>
 <p class="control-label">Gender karakter</p><div class="choice-row genders" role="group" aria-label="Gender karakter"><button data-gender="male" aria-pressed="true">Laki-laki<svg><use href="#i-check"/></svg></button><button data-gender="female" aria-pressed="false">Perempuan<svg><use href="#i-check"/></svg></button></div>
-<p class="control-label">Warna outfit</p><div class="swatches" role="group" aria-label="Warna outfit"><button data-outfit="#e7b658" style="--swatch:#e7b658" aria-label="Outfit madu" aria-pressed="true"></button><button data-outfit="#779a87" style="--swatch:#779a87" aria-label="Outfit sage" aria-pressed="false"></button><button data-outfit="#ce858d" style="--swatch:#ce858d" aria-label="Outfit rose" aria-pressed="false"></button><button data-outfit="#7f9ec7" style="--swatch:#7f9ec7" aria-label="Outfit biru" aria-pressed="false"></button></div>
-<p class="control-label">Warna kulit</p><div class="swatches" role="group" aria-label="Warna kulit"><button data-skin="#e6b78b" style="--swatch:#e6b78b" aria-label="Kulit terang" aria-pressed="true"></button><button data-skin="#bf875f" style="--swatch:#bf875f" aria-label="Kulit medium" aria-pressed="false"></button><button data-skin="#885b43" style="--swatch:#885b43" aria-label="Kulit gelap" aria-pressed="false"></button></div>
-<div class="switch-row"><label for="hat">Pakai topi</label><input id="hat" type="checkbox" role="switch" checked></div><p class="settings-note">Gender, outfit, dan warna kulit disimpan bersama konfigurasi pulau. Klik karakter di pulau untuk membuka Jurnal Chill6 atau memilih pose.</p>
+<p class="control-label">Warna outfit</p><div class="swatches" role="group" aria-label="Warna outfit"><button data-outfit="#e7b658" style="--swatch:#e7b658" aria-label="Outfit madu" aria-pressed="true"></button><button data-outfit="#779a87" style="--swatch:#779a87" aria-label="Outfit sage" aria-pressed="false"></button><button data-outfit="#ce858d" style="--swatch:#ce858d" aria-label="Outfit rose" aria-pressed="false"></button><button data-outfit="#7f9ec7" style="--swatch:#7f9ec7" aria-label="Outfit biru" aria-pressed="false"></button><button data-outfit="#c9a0dc" style="--swatch:#c9a0dc" aria-label="Outfit lavender" aria-pressed="false"></button><button data-outfit="#e48a5e" style="--swatch:#e48a5e" aria-label="Outfit terakota" aria-pressed="false"></button><button data-outfit="#f2ead7" style="--swatch:#f2ead7" aria-label="Outfit krem" aria-pressed="false"></button><button data-outfit="#3f4b5b" style="--swatch:#3f4b5b" aria-label="Outfit arang" aria-pressed="false"></button></div>
+<p class="control-label">Warna kulit</p><div class="swatches" role="group" aria-label="Warna kulit"><button data-skin="#e6b78b" style="--swatch:#e6b78b" aria-label="Kulit terang" aria-pressed="true"></button><button data-skin="#f3cfb1" style="--swatch:#f3cfb1" aria-label="Kulit sangat terang" aria-pressed="false"></button><button data-skin="#bf875f" style="--swatch:#bf875f" aria-label="Kulit medium" aria-pressed="false"></button><button data-skin="#885b43" style="--swatch:#885b43" aria-label="Kulit gelap" aria-pressed="false"></button><button data-skin="#5f3b2a" style="--swatch:#5f3b2a" aria-label="Kulit sangat gelap" aria-pressed="false"></button></div>
+<p class="control-label">Warna rambut</p><div class="swatches" role="group" aria-label="Warna rambut"><button data-hair="#483b34" style="--swatch:#483b34" aria-label="Rambut cokelat tua" aria-pressed="true"></button><button data-hair="#1f1a17" style="--swatch:#1f1a17" aria-label="Rambut hitam" aria-pressed="false"></button><button data-hair="#8a5a3b" style="--swatch:#8a5a3b" aria-label="Rambut cokelat kemerahan" aria-pressed="false"></button><button data-hair="#d9b26f" style="--swatch:#d9b26f" aria-label="Rambut pirang" aria-pressed="false"></button><button data-hair="#b0b4b8" style="--swatch:#b0b4b8" aria-label="Rambut perak" aria-pressed="false"></button></div>
+<p class="control-label">Warna celana</p><div class="swatches" role="group" aria-label="Warna celana"><button data-pants="#62735c" style="--swatch:#62735c" aria-label="Celana zaitun" aria-pressed="true"></button><button data-pants="#2f3b4f" style="--swatch:#2f3b4f" aria-label="Celana navy" aria-pressed="false"></button><button data-pants="#8c6b4f" style="--swatch:#8c6b4f" aria-label="Celana cokelat" aria-pressed="false"></button><button data-pants="#e7dcc4" style="--swatch:#e7dcc4" aria-label="Celana krem" aria-pressed="false"></button><button data-pants="#3a3a3a" style="--swatch:#3a3a3a" aria-label="Celana arang" aria-pressed="false"></button></div>
+<div class="switch-row"><label for="hat">Pakai topi</label><input id="hat" type="checkbox" role="switch" checked></div><p class="settings-note">Gender, warna outfit, kulit, rambut, dan celana disimpan bersama konfigurasi pulau. Klik karakter di pulau untuk membuka Jurnal Chill6 atau memilih pose.</p>
 </section>
 <section id="panel-friends" role="tabpanel" aria-labelledby="tab-friends" hidden>
-<div id="friends-out"><p class="json-title">Berkunjung ke pulau teman.</p><p class="settings-note">Masuk dulu dengan akun Jurnal untuk mengundang teman ke pulaumu dan mengunjungi pulau mereka.</p><a class="primary" href="/jurnal">Masuk di Jurnal</a></div>
+<div id="friends-out"><p class="json-title">Berkunjung ke pulau teman.</p><p class="settings-note">Masuk dulu dengan akun Jurnal untuk mengundang teman ke pulaumu dan mengunjungi pulau mereka.</p><a class="primary" href="/jurnal?next=lounge">Masuk di Jurnal</a></div>
 <div id="friends-in" hidden>
 <p class="control-label">Kamu <strong id="friends-me"></strong> · <span id="friends-where"></span></p><button id="friends-home" class="secondary" hidden>Pulang ke pulauku</button>
 <p id="friends-status" class="settings-note" role="status" aria-live="polite"></p><ul id="friends-here" class="friend-list" aria-label="Di pulau ini"></ul>
 <p class="control-label">Undang ke pulaumu</p><form id="guest-form" class="guest-form"><input id="guest-username" autocomplete="off" aria-label="Username teman" placeholder="username teman"><button class="secondary small">Undang</button></form>
-<ul id="guest-list" class="friend-list" aria-label="Tamu pulaumu"></ul><p id="guest-empty" class="settings-note">Belum ada tamu. Maksimal 5 orang bisa berada di pulaumu sekaligus.</p>
+<ul id="guest-list" class="friend-list" aria-label="Tamu pulaumu"></ul><p id="guest-empty" class="settings-note">Undang sampai 5 teman.</p>
 <p class="control-label">Pulau teman</p><ul id="visit-list" class="friend-list" aria-label="Pulau yang bisa kamu kunjungi"></ul><p id="visit-empty" class="settings-note">Belum ada yang mengundangmu.</p>
 </div>
 </section>
@@ -101,6 +108,10 @@
 </section>
 </div>
 <div class="settings-footer"><span id="save-state" role="status" aria-live="polite">JSON tersimpan di browser</span><button id="reset">Reset pulau</button></div>
+</dialog>
+<dialog id="moments-sheet" aria-labelledby="moments-title">
+<div class="settings-top"><h2 id="moments-title">Momen pulau</h2><button id="close-moments" class="icon-button" aria-label="Tutup momen">×</button></div>
+<div class="moment-content"><p id="moments-login" class="settings-note"><a href="/jurnal?next=lounge">Masuk di Jurnal</a> untuk menaruh momen.</p><div id="moments-content"></div><p id="moments-status" class="settings-note" role="status" aria-live="polite"></p></div>
 </dialog>
 </body>
 </html>
