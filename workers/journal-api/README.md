@@ -112,6 +112,8 @@ Client → room: `hello {look:{gender:"male"|"female",outfit:"#rrggbb",skin:"#rr
 
 Migration `0009_moments.sql` stores moment id, owner, text, nullable media id and creation/update/expiry timestamps. `MomentView` exposes `{id,createdAt,expiresAt,text,mediaId}`; timestamps are epoch milliseconds. Text is required while photos are unavailable. Non-null photo ids are rejected without changing saved content or storing media.
 
+Text validation counts 1–140 Unicode code points after JavaScript trimming, including U+0000. The service enforces this length bound; SQL checks only for nonblank text, without SQLite `length(TEXT)`, which stops at the first U+0000.
+
 “Today” is an unexpired row whose creation date in `Asia/Jakarta` equals the current Jakarta date. Selection and save are one atomic SQL statement, including under concurrent requests; replacement changes content and `updated_at` only. Expiry is exactly 259200000 ms (72 hours) after creation, never extended by replacement. There is no unique date constraint: deleting and saving again, or saving after expiry, creates a new id and lifetime.
 
 Lists filter expiry at read time and sort by creation timestamp then id ascending; they return `{items}` without pagination. Deletes are owner-scoped and idempotent. This task has no media uploads, queue, ring, push sink or physical expiry cleanup.

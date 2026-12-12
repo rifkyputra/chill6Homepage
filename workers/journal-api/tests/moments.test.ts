@@ -39,6 +39,25 @@ describe("moments", () => {
     expect((await save(owner, { text: "🌴".repeat(141) })).status).toBe(400);
   });
 
+  test("leading-NUL text round-trips on create and same-day replacement", async () => {
+    const owner = await user();
+    const text = "\u0000hello 🌴";
+    const response = await save(owner, { text: `  ${text}  ` });
+    expect(response.status).toBe(201);
+    const first = await response.json<MomentView>();
+    expect(first.text).toBe(text);
+    expect(await list(owner)).toEqual({ items: [first] });
+
+    const updated = "\u0000" + "🌴".repeat(139);
+    const replacement = await save(owner, { text: updated });
+    expect(replacement.status).toBe(200);
+    const next = { ...first, text: updated };
+    expect(await replacement.json()).toEqual(next);
+    expect(await list(owner)).toEqual({ items: [next] });
+    expect((await save(owner, { text: "\u0000" + "a".repeat(140) })).status).toBe(400);
+    expect(await list(owner)).toEqual({ items: [next] });
+  });
+
   test("create and same-day replacement preserve the original 72-hour lifetime", async () => {
     const owner = await user();
     const response = await save(owner, { text: "first", mediaId: null });
