@@ -15,11 +15,11 @@ export async function deliverMomentPush(
   push: { send(request: PushRequest): Promise<void> },
   now: number,
 ): Promise<void> {
-  // Do not read the sentence or photo, even when consuming a stale queue message.
+  // Every queued real change rings while its moment lives, even after later edits.
   const owner = await env.DB.prepare(
     `SELECT u.username FROM moments m JOIN user u ON u.id=m.owner_id
-     WHERE m.id=? AND m.owner_id=? AND m.updated_at=? AND m.expires_at>?`,
-  ).bind(message.momentId, message.ownerId, message.updatedAt, now).first<{ username: string }>();
+     WHERE m.id=? AND m.owner_id=? AND m.expires_at>?`,
+  ).bind(message.momentId, message.ownerId, now).first<{ username: string }>();
   if (!owner) return;
   const payload: PushRequest["payload"] = {
     title: "chill6",
@@ -44,14 +44,17 @@ export async function deliverMomentPush(
     for (const { delivered: deviceDelivered, ...subscription } of results) {
       if (deviceDelivered) continue;
       try {
-        await push.send({ ...subscription, payload });
-        await env.DB.prepare(
+        // Claim before contacting the provider: an interrupted/ambiguous attempt
+        // may miss one ring, but must never resend a possibly accepted ring.
+        const claim = await env.DB.prepare(
           `INSERT INTO moment_push_subscription_deliveries(moment_id,updated_at,guest_id,endpoint)
-           SELECT id,?,?,? FROM moments WHERE id=? AND owner_id=? AND updated_at=? AND expires_at>?
-           ON CONFLICT(moment_id,updated_at,guest_id,endpoint) DO NOTHING`,
-        ).bind(message.updatedAt, guest.id, subscription.endpoint, message.momentId, message.ownerId, message.updatedAt, now).run();
+           SELECT id,?,?,? FROM moments WHERE id=? AND owner_id=? AND expires_at>?
+           ON CONFLICT(moment_id,updated_at,guest_id,endpoint) DO NOTHING
+           RETURNING endpoint`,
+        ).bind(message.updatedAt, guest.id, subscription.endpoint, message.momentId, message.ownerId, now).first();
+        if (claim) await push.send({ ...subscription, payload });
       } catch {
-        // Keep earlier device successes and still attempt every later device.
+        // Retain claims even on transport errors: acceptance can be ambiguous.
         guestFailed = true;
       }
     }
@@ -61,17 +64,17 @@ export async function deliverMomentPush(
     }
     try {
       // Recheck current subscriptions: one may have been added while sends ran.
-      // Completion requires every current device's success to be durable in D1.
+      // Completion requires every current device's attempt to be durable in D1.
       const result = await env.DB.prepare(
         `INSERT INTO moment_push_deliveries(moment_id,updated_at,guest_id)
-         SELECT m.id,?,? FROM moments m WHERE m.id=? AND m.owner_id=? AND m.updated_at=? AND m.expires_at>?
+         SELECT m.id,?,? FROM moments m WHERE m.id=? AND m.owner_id=? AND m.expires_at>?
          AND NOT EXISTS (
            SELECT 1 FROM push_subscriptions s WHERE s.user_id=? AND NOT EXISTS (
              SELECT 1 FROM moment_push_subscription_deliveries d
              WHERE d.moment_id=m.id AND d.updated_at=? AND d.guest_id=s.user_id AND d.endpoint=s.endpoint
            )
          ) ON CONFLICT(moment_id,updated_at,guest_id) DO NOTHING`,
-      ).bind(message.updatedAt, guest.id, message.momentId, message.ownerId, message.updatedAt, now, guest.id, message.updatedAt).run();
+      ).bind(message.updatedAt, guest.id, message.momentId, message.ownerId, now, guest.id, message.updatedAt).run();
       if (result.meta.changes === 0) failed = true;
     } catch {
       failed = true;

@@ -1,7 +1,10 @@
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
+import { gzipSync } from "node:zlib";
 import { jakartaDate } from "../src/moments/day";
 import * as momentService from "../src/moments/service";
 import { readPhoto } from "../src/moments/media";
+import { cleanupMoments } from "../src/moments/cleanup";
+import { deliverMomentPush } from "../src/moments/deliver";
 import { AppError } from "../src/http/errors";
 import type { AppEnv, Env, RequestContext } from "../src/env";
 import type { MomentView } from "../src/moments/types";
@@ -98,6 +101,77 @@ describe("moments", () => {
     expect(await queued(owner)).toEqual([firstMessage, replacementMessage]);
     expect((await save(owner, { text: "same", mediaId: photo.id })).status).toBe(200);
     expect(await queued(owner)).toEqual([firstMessage, replacementMessage]);
+  });
+
+  test("unchanged saves preserve versions; same-millisecond real saves publish distinct stored identities and all ring", async () => {
+    const owner = await user(), guest = await user();
+    await rt.db.prepare("INSERT INTO lounge_guests(owner_id,guest_id,added_at) VALUES (?,?,?)")
+      .bind(owner.id, guest.id, Date.now()).run();
+    await rt.db.prepare("INSERT INTO push_subscriptions(endpoint,user_id,p256dh,auth,created_at) VALUES (?,?,?, ?,?)")
+      .bind("https://push.invalid/synthetic", guest.id, "key", "auth", Date.now()).run();
+    const app = new Hono<AppEnv>();
+    app.use("*", async (c, next) => {c.set("actor", {userId:owner.id, username:owner.username}); await next();});
+    app.route("/", momentRoutes);
+    const env = {DB:rt.db, PUSH_SINK:"1"} as Env;
+    const fixed = Date.now(), clock = vi.spyOn(Date, "now").mockReturnValue(fixed);
+    try {
+      for (const [index, text] of ["first version", "first version", "second version"].entries()) {
+        const response = await app.fetch(new Request("http://localhost/v1/moments/today", {
+          method:"PUT", headers:{"Content-Type":"application/json"}, body:JSON.stringify({text}),
+        }), env);
+        expect(response.status).toBe(index === 0 ? 201 : 200);
+      }
+    } finally {clock.mockRestore();}
+    const events = await queued(owner);
+    expect(events.map(event => event.updatedAt)).toEqual([fixed, fixed + 1]);
+    const row = await rt.db.prepare("SELECT updated_at FROM moments WHERE owner_id=?").bind(owner.id).first("updated_at");
+    expect(row).toBe(events[1].updatedAt);
+    let attempts = 0;
+    for (const event of events)
+      await deliverMomentPush(env, event, {async send() {attempts++;}}, fixed + 2);
+    expect(attempts).toBe(2);
+    await save(owner, {text:"second version"});
+    expect(await queued(owner)).toEqual(events);
+    expect(await rt.db.prepare("SELECT updated_at FROM moments WHERE owner_id=?").bind(owner.id).first("updated_at")).toBe(row);
+  });
+
+  test.each(["delete", "detach", "expire"])("guest photo GET/HEAD revokes on %s and cleanup removes the object", async action => {
+    const owner = await user(), guest = await user();
+    const photo = await reservePhoto(owner);
+    expect((await uploadPhoto(owner, photo.id)).status).toBe(200);
+    const moment = await (await save(owner, {mediaId:photo.id})).json<MomentView>();
+    await save(guest, {text:"window"});
+    await rt.db.prepare("INSERT INTO lounge_guests(owner_id,guest_id,added_at) VALUES (?,?,?)")
+      .bind(owner.id, guest.id, Date.now()).run();
+    const path = `/v1/moments/media/${photo.id}/content`;
+    expect((await rt.request(path, guest.cookie)).status).toBe(200);
+    if (action === "delete") await rt.request(`/v1/moments/${moment.id}`, owner.cookie, "DELETE");
+    if (action === "detach") await save(owner, {text:"without photo"});
+    if (action === "expire") await rt.db.prepare("UPDATE moments SET expires_at=? WHERE id=?").bind(Date.now()-1, moment.id).run();
+    for (const method of ["GET", "HEAD"])
+      expect((await rt.request(path, guest.cookie, method)).status).toBe(404);
+    const bucket = await rt.mf.getR2Bucket("MEDIA");
+    await cleanupMoments({DB:rt.db, MEDIA:bucket} as unknown as Env, Date.now());
+    expect(await bucket.head(`moments/${owner.id}/${photo.id}`)).toBeNull();
+    expect(await rt.db.prepare("SELECT id FROM moment_media WHERE id=?").bind(photo.id).first()).toBeNull();
+  });
+
+  test("detaching/deleting one reference preserves another living photo reference", async () => {
+    const owner = await user(), guest = await user();
+    const photo = await reservePhoto(owner);
+    await uploadPhoto(owner, photo.id);
+    const moment = await (await save(owner, {mediaId:photo.id})).json<MomentView>();
+    const olderId = crypto.randomUUID(), now = Date.now();
+    await rt.db.prepare("INSERT INTO moments(id,owner_id,media_id,created_at,updated_at,expires_at) VALUES (?,?,?,?,?,?)")
+      .bind(olderId, owner.id, photo.id, now-86400000, now, now+86400000).run();
+    await save(guest, {text:"window"});
+    await rt.db.prepare("INSERT INTO lounge_guests(owner_id,guest_id,added_at) VALUES (?,?,?)").bind(owner.id, guest.id, now).run();
+    await save(owner, {text:"detached"});
+    await rt.request(`/v1/moments/${moment.id}`, owner.cookie, "DELETE");
+    const bucket = await rt.mf.getR2Bucket("MEDIA");
+    await cleanupMoments({DB:rt.db, MEDIA:bucket} as unknown as Env, now);
+    expect((await rt.request(`/v1/moments/media/${photo.id}/content`, guest.cookie)).status).toBe(200);
+    expect(await bucket.head(`moments/${owner.id}/${photo.id}`)).not.toBeNull();
   });
 
   test("concurrent identical saves publish only the creation", async () => {
@@ -415,11 +489,22 @@ describe("moments", () => {
     expect(await momentService.momentGuests(rt.db, owner.id)).toEqual(expected);
     expect(await rt.db.prepare("SELECT count(*) AS count FROM lounge_guests WHERE owner_id=?")
       .bind(owner.id).first()).toEqual({ count: 6 });
-    // The limit is for recipients, not a replacement for current guest membership.
-    expect((await save(guests[0], { text: "oldest guest window" })).status).toBe(201);
-    const response = await rt.request(`/v1/lounge/islands/${owner.username}/moments`, guests[0].cookie);
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ items: [] });
+    expect((await rt.mf.dispatchFetch("http://localhost/v1/lounge/island", {
+      method:"PUT", headers:{Origin:origin,Cookie:owner.cookie,"Content-Type":"application/gzip"},
+      body:gzipSync(JSON.stringify({format:"chill6.lounge",version:2})),
+    })).status).toBe(200);
+    // Older memberships still visit the island, but cannot read moments/photos.
+    const photo = await reservePhoto(owner);
+    expect((await uploadPhoto(owner, photo.id)).status).toBe(200);
+    await save(owner, { mediaId: photo.id });
+    for (const [index, guest] of guests.entries()) {
+      await save(guest, { text: "window" });
+      const expectedStatus = index === 0 ? 404 : 200;
+      expect((await rt.request(`/v1/lounge/islands/${owner.username}/moments`, guest.cookie)).status).toBe(expectedStatus);
+      for (const method of ["GET", "HEAD"])
+        expect((await rt.request(`/v1/moments/media/${photo.id}/content`, guest.cookie, method)).status).toBe(expectedStatus);
+      expect((await rt.request(`/v1/lounge/islands/${owner.username}`, guest.cookie)).status).toBe(200);
+    }
     expect(await momentService.momentGuests(rt.db, guests[0].id)).toEqual([]);
   });
 

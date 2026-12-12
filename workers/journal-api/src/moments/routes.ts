@@ -48,7 +48,7 @@ momentRoutes.put("/v1/moments/today", async (c) => {
         momentId: result.moment.id,
         ownerId: ctx.actor.userId,
         kind: result.created ? "created" : "replaced",
-        updatedAt: ctx.now,
+        updatedAt: result.updatedAt,
       });
     } catch {
       console.error(JSON.stringify({ code: "MOMENT_PUSH_FAILED", requestId: c.get("requestId") }));

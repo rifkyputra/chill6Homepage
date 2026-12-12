@@ -44,6 +44,22 @@ describe('momentView', () => {
     expect(root.textContent).not.toContain('Taruh momen dulu');
   });
 
+  test('photo-only island moments and own moments render together with owner-only deletion', () => {
+    let removed;
+    const root = momentView({
+      windowOpen:true, permission:'default', todayId:'mine', own:[{id:'mine', text:'Own sentence', mediaId:'own-photo'}],
+      island:[{id:'friend', text:null, mediaId:'friend-photo'}],
+    }, {onDelete:id => {removed = id;}, mediaUrl:id => `https://media.invalid/${id}`});
+    const images = elements(root).filter(element => element.tagName === 'img');
+    expect(images.map(element => element.src)).toEqual(['https://media.invalid/own-photo','https://media.invalid/friend-photo']);
+    expect(images.every(element => element.crossOrigin === 'use-credentials')).toBe(true);
+    expect(root.textContent).toContain('Own sentence');
+    const deletes = elements(root).filter(element => element.textContent === 'Hapus momen hari ini');
+    expect(deletes).toHaveLength(1);
+    deletes[0].onclick();
+    expect(removed).toBe('mine');
+  });
+
   test('only the Nyalakan bunyi button invokes onEnable, never rendering or saving', () => {
     let enabled = 0, saved;
     const onEnable = () => enabled++;
@@ -81,11 +97,12 @@ function sheet(json) {
   document.querySelector = selector => root.querySelector(selector);
   const controller = createMoments(dialog, {json}), content = dialog.querySelector('#moments-content');
   return {
-    controller, open, dialog,
+    controller, open, dialog, content,
     input: () => content.querySelector('textarea'),
     form: () => content.querySelector('form'),
     save: () => elements(content).find(element => element.type === 'submit'),
     edit(value) {const input = content.querySelector('textarea'); input.value = value; input.oninput();},
+    pick(file) {const input = elements(content).find(element => element.type === 'file'); input.files = [file]; input.onchange();},
   };
 }
 
@@ -130,5 +147,57 @@ describe('moment sheet save lifecycle', () => {
     response.resolve({}); await saving;
     expect(ui.input().value).toBe('');
     expect(ui.save().disabled).toBe(false);
+  });
+
+  test('photo-only saves upload through moment routes, preserve attachments on text edits, and replace photos', async () => {
+    const writes = [];
+    let own = [], media = 0;
+    const ui = sheet(async (path, options) => {
+      if(!options) return {items:own};
+      writes.push({path, options});
+      if(path === '/v1/moments/media') return {id:`photo-${++media}`};
+      if(path.endsWith('/content')) return {};
+      own = [{id:'mine', createdAt:Date.now(), expiresAt:Date.now()+60000, ...options.body}];
+      return own[0];
+    });
+    await ui.controller.load('aku');
+    const first = new File(['synthetic'], 'first.png', {type:'image/png'});
+    ui.pick(first);
+    expect(await ui.form().onsubmit({preventDefault() {}})).toBe(true);
+    expect(writes.map(write => write.path)).toEqual(['/v1/moments/media','/v1/moments/media/photo-1/content','/v1/moments/today']);
+    expect(writes[1].options.body).toBe(first);
+    expect(writes[2].options.body).toEqual({text:null, mediaId:'photo-1'});
+    expect(elements(ui.content).some(element => element.tagName === 'img' && element.src.endsWith('/photo-1/content'))).toBe(true);
+    ui.edit('Added sentence');
+    await ui.form().onsubmit({preventDefault() {}});
+    expect(writes.at(-1).options.body).toEqual({text:'Added sentence',mediaId:'photo-1'});
+    const second = new File(['synthetic'], 'second.webp', {type:'image/webp'});
+    ui.pick(second); ui.edit('Replacement');
+    await ui.form().onsubmit({preventDefault() {}});
+    expect(writes.at(-1).options.body).toEqual({text:'Replacement',mediaId:'photo-2'});
+    elements(ui.content).find(element => element.textContent === 'Lepas foto').onclick();
+    ui.edit('Text only');
+    await ui.form().onsubmit({preventDefault() {}});
+    expect(writes.at(-1).options.body).toEqual({text:'Text only',mediaId:null});
+  });
+
+  test.each([false, true])('deleting today refreshes the visited window (older own moment: %s)', async keepOlder => {
+    const now = Date.now(), today = {id:'today', createdAt:now, expiresAt:now+60000, text:'Today'};
+    const older = {id:'older', createdAt:now-86400000, expiresAt:now+60000, text:'Yesterday'};
+    let own = keepOlder ? [older,today] : [today], deletes = 0, islandReads = 0;
+    const ui = sheet(async (path, options) => {
+      if(options?.method === 'DELETE') {expect(path).toBe('/v1/moments/today'); deletes++; own = own.filter(item => item.id !== 'today'); return null;}
+      if(path === '/v1/moments') return {items:own};
+      islandReads++; return {items:[{id:'friend',text:'Visited island',expiresAt:now+60000}]};
+    });
+    await ui.controller.load('aku','teman');
+    expect(ui.content.textContent).toContain('Today');
+    expect(ui.content.textContent).toContain('Visited island');
+    await elements(ui.content).find(element => element.textContent === 'Hapus momen hari ini').onclick();
+    expect(deletes).toBe(1);
+    expect(ui.content.textContent).not.toContain('Today');
+    expect(ui.content.textContent.includes('Visited island')).toBe(keepOlder);
+    expect(ui.content.textContent.includes('Taruh momen dulu')).toBe(!keepOlder);
+    expect(islandReads).toBe(keepOlder ? 2 : 1);
   });
 });

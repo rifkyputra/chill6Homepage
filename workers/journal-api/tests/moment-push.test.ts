@@ -77,12 +77,11 @@ describe("moment rings", () => {
     expect(await deliveries(replacement)).toEqual([f.guests[0].id]);
   });
 
-  test("does not deliver an expired, deleted, foreign-owner or superseded moment", async () => {
+  test("does not deliver an expired, deleted or foreign-owner moment", async () => {
     const f = await fixture();
     await subscribe(f.guests[0]);
     const send = vi.fn(async (_request: PushRequest) => {});
     await deliverMomentPush(env, { ...f.message, ownerId: f.guests[0].id }, { send }, now);
-    await deliverMomentPush(env, { ...f.message, updatedAt: now - 2 }, { send }, now);
     await deliverMomentPush(env, f.message, { send }, now + 86400000);
     await rt.db.prepare("DELETE FROM moments WHERE id=?").bind(f.message.momentId).run();
     await deliverMomentPush(env, f.message, { send }, now);
@@ -127,7 +126,7 @@ describe("moment rings", () => {
     expect(send.mock.calls.map(([request]) => request.endpoint).sort()).toEqual([subs[1], ...subs.slice(3)].map((sub) => sub.endpoint).sort());
   });
 
-  test("retains another guest's success when a send fails and retries only the failed guest", async () => {
+  test("retains every attempted device when a transport error has ambiguous acceptance", async () => {
     const f = await fixture(3);
     const subs: Omit<PushRequest, "payload">[] = [];
     for (const guest of f.guests) subs.push(await subscribe(guest));
@@ -139,7 +138,7 @@ describe("moment rings", () => {
     expect(await deliveries(f.message)).toEqual([f.guests[0].id, f.guests[2].id].sort());
     failing = false;
     await deliverMomentPush(env, f.message, { send }, now);
-    expect(send.mock.calls.map(([request]) => request.endpoint)).toEqual([subs[2].endpoint, subs[1].endpoint, subs[0].endpoint, subs[1].endpoint]);
+    expect(send).toHaveBeenCalledTimes(3);
     expect(await deliveries(f.message)).toEqual(f.guests.map((guest) => guest.id).sort());
   });
 
@@ -166,20 +165,14 @@ describe("moment rings", () => {
     expect(attempts).toEqual([0, 1]);
     expect(await deliveries(f.message)).toEqual([]);
 
-    // A still-broken device must neither replay nor starve the healthy device.
-    await expect(deliverMomentPush(env, f.message, push, now)).rejects.toThrow("Moment push delivery failed");
-    expect(attempts).toEqual([0, 1, failedDevice]);
-    expect(await deliveries(f.message)).toEqual([]);
-    expect(await rt.db.prepare(
-      "SELECT count(*) AS n FROM moment_push_subscription_deliveries WHERE moment_id=? AND updated_at=? AND guest_id=?",
-    ).bind(f.message.momentId, f.message.updatedAt, f.guests[0].id).first("n")).toBe(1);
+    // An ambiguous failed attempt is not resent, even if the provider stays down.
+    await deliverMomentPush(env, f.message, push, now);
+    expect(attempts).toEqual([0, 1]);
+    expect(await deliveries(f.message)).toEqual([f.guests[0].id]);
 
     failing = false;
     await deliverMomentPush(env, f.message, push, now);
-    expect(attempts).toEqual([0, 1, failedDevice, failedDevice]);
-    expect(await deliveries(f.message)).toEqual([f.guests[0].id]);
-    await deliverMomentPush(env, f.message, push, now);
-    expect(attempts).toEqual([0, 1, failedDevice, failedDevice]);
+    expect(attempts).toEqual([0, 1]);
     expect(await rt.db.prepare(
       "SELECT count(*) AS n FROM moment_push_subscription_deliveries WHERE moment_id=? AND updated_at=? AND guest_id=?",
     ).bind(f.message.momentId, f.message.updatedAt, f.guests[0].id).first("n")).toBe(2);
@@ -211,7 +204,7 @@ describe("moment rings", () => {
     expect(await deliveries(f.message)).toEqual([f.guests[0].id]);
   });
 
-  test("does not consider transport success done until its delivery row is persisted", async () => {
+  test("a guest-completion outage never replays the already claimed device", async () => {
     const f = await fixture();
     await subscribe(f.guests[0]);
     const send = vi.fn(async (_request: PushRequest) => {});
@@ -226,6 +219,46 @@ describe("moment rings", () => {
     expect(await deliveries(f.message)).toEqual([f.guests[0].id]);
     await deliverMomentPush(env, f.message, { send }, now);
     expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  test("a device-ledger outage prevents provider calls until its claim is durable", async () => {
+    const f = await fixture();
+    await subscribe(f.guests[0]);
+    let attempts = 0;
+    const push = {async send() {
+      const row = await rt.db.prepare("SELECT 1 FROM moment_push_subscription_deliveries WHERE moment_id=?")
+        .bind(f.message.momentId).first();
+      expect(row).not.toBeNull();
+      attempts++;
+    }};
+    await rt.db.exec("CREATE TRIGGER fail_device_claim BEFORE INSERT ON moment_push_subscription_deliveries BEGIN SELECT RAISE(ABORT,'synthetic outage'); END");
+    try {
+      await expect(deliverMomentPush(env, f.message, push, now)).rejects.toThrow();
+      expect(attempts).toBe(0);
+    } finally {await rt.db.exec("DROP TRIGGER fail_device_claim");}
+    await deliverMomentPush(env, f.message, push, now);
+    await deliverMomentPush(env, f.message, push, now);
+    expect(attempts).toBe(1);
+  });
+
+  test("an interrupted device claim misses that ring instead of sending it again", async () => {
+    const f = await fixture();
+    const sub = await subscribe(f.guests[0]);
+    await rt.db.prepare("INSERT INTO moment_push_subscription_deliveries(moment_id,updated_at,guest_id,endpoint) VALUES (?,?,?,?)")
+      .bind(f.message.momentId, f.message.updatedAt, f.guests[0].id, sub.endpoint).run();
+    let attempts = 0;
+    await deliverMomentPush(env, f.message, {async send() {attempts++;}}, now);
+    expect(attempts).toBe(0);
+    expect(await deliveries(f.message)).toEqual([f.guests[0].id]);
+  });
+
+  test("overlapping consumers claim a device once before provider acceptance", async () => {
+    const f = await fixture();
+    await subscribe(f.guests[0]);
+    let attempts = 0;
+    const push = {async send() {attempts++;}};
+    await Promise.allSettled([deliverMomentPush(env, f.message, push, now), deliverMomentPush(env, f.message, push, now)]);
+    expect(attempts).toBe(1);
   });
 
   test("authenticates every push route, including the public key", async () => {
@@ -278,15 +311,47 @@ describe("moment rings", () => {
     await cleanupMoments({ ...env, MEDIA: unavailable }, now);
     expect(await env.MEDIA.head(key)).not.toBeNull();
     expect(await rt.db.prepare("SELECT id FROM moment_media WHERE id=?").bind(id).first("id")).toBe(id);
-    await cleanupMoments(env, now);
+    await cleanupMoments(env, now + 60000);
     expect(await env.MEDIA.head(key)).toBeNull();
     expect(await rt.db.prepare("SELECT id FROM moment_media WHERE id=?").bind(id).first("id")).toBe(id);
     // The writer settles after a late PUT; the next invocation must delete again.
     await env.MEDIA.put(key, new Uint8Array([4, 5, 6]));
     await rt.db.prepare("UPDATE moment_media SET upload_started_at=NULL WHERE id=?").bind(id).run();
-    await cleanupMoments(env, now);
+    await cleanupMoments(env, now + 120000);
     expect(await env.MEDIA.head(key)).toBeNull();
     expect(await rt.db.prepare("SELECT id FROM moment_media WHERE id=?").bind(id).first()).toBeNull();
+  });
+
+  test.each(["in-flight", "R2 failure"])("cleanup rotates 100 %s rows to reach later expired objects", async mode => {
+    const f = await fixture(0);
+    const base = Date.now(), ids = Array.from({length:101}, () => crypto.randomUUID());
+    await rt.db.batch(ids.map((id, index) => rt.db.prepare(
+      "INSERT INTO moment_media(id,owner_id,object_key,state,mime,byte_size,created_at,expires_at,upload_started_at) VALUES (?,?,?,? ,?,?,?, ?,?)",
+    ).bind(id, f.owner.id, `moments/${f.owner.id}/${id}`, mode === "in-flight" && index < 100 ? "uploading" : "ready",
+      mode === "in-flight" && index < 100 ? null : "image/png", mode === "in-flight" && index < 100 ? null : 3,
+      base-10000, base-1000+index, mode === "in-flight" && index < 100 ? base-2000 : null)));
+    const lastKey = `moments/${f.owner.id}/${ids[100]}`;
+    await env.MEDIA.put(lastKey, new Uint8Array([1,2,3]));
+    const failingKeys = new Set(ids.slice(0,100).map(id => `moments/${f.owner.id}/${id}`));
+    const bucket = new Proxy(env.MEDIA, {
+      get(target, property) {
+        if (property === "delete") return async (key: string) => {
+          if (mode === "R2 failure" && failingKeys.has(key)) throw new Error("synthetic outage");
+          await target.delete(key);
+        };
+        const value = Reflect.get(target, property);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    await cleanupMoments({...env, MEDIA:bucket}, base);
+    expect(await env.MEDIA.head(lastKey)).not.toBeNull();
+    await cleanupMoments({...env, MEDIA:bucket}, base+3600000);
+    expect(await env.MEDIA.head(lastKey)).toBeNull();
+    expect(await rt.db.prepare("SELECT id FROM moment_media WHERE id=?").bind(ids[100]).first()).toBeNull();
+    for (const id of ids.slice(0,100))
+      expect(await rt.db.prepare("SELECT id FROM moment_media WHERE id=?").bind(id).first()).not.toBeNull();
+    // Retained rows are intentional tombstones, not fixtures for the next case.
+    await rt.db.batch(ids.map(id => rt.db.prepare("DELETE FROM moment_media WHERE id=?").bind(id)));
   });
 });
 

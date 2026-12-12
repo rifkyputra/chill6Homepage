@@ -69,8 +69,11 @@ export async function readPhoto(ctx: RequestContext, id: string, request: Reques
   // Final metadata selection rechecks access atomically, before touching R2.
   const photo = await ctx.db.prepare(
     `SELECT m.object_key,m.mime,m.byte_size FROM moment_media m
-     WHERE m.id=? AND m.state='ready' AND m.expires_at>? AND ${MOMENT_ACCESS}`,
-  ).bind(id, ctx.now, ctx.actor.userId, ctx.actor.userId, ctx.actor.userId, ctx.now).first<Photo>();
+     WHERE m.id=? AND m.state='ready' AND m.expires_at>? AND ${MOMENT_ACCESS}
+     AND (m.owner_id=? OR EXISTS (SELECT 1 FROM moments living
+       WHERE living.media_id=m.id AND living.owner_id=m.owner_id AND living.expires_at>?))`,
+  ).bind(id, ctx.now, ctx.actor.userId, ctx.actor.userId, ctx.actor.userId, ctx.now,
+    ctx.actor.userId, ctx.now).first<Photo>();
   if (!photo) {
     await requireMomentRead(ctx, owner.owner_id);
     notFound();

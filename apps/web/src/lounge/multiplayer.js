@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {rules} from './interactables.js';
 import {plugins} from './actions/index.js';
 import {Players} from './players.js';
-import {Room,api,json} from './net.js';
+import {Room,api,json,apiBase} from './net.js';
 import {showBubble} from './bubble.js';
 import {createMoments} from './moments.js';
 
@@ -16,7 +16,9 @@ const presenceActions = byEffect('presence'), occupyActions = byEffect('occupy')
  */
 export function createMultiplayer(host,{friends,chat}) {
   const ctx = host.ctx;
-  const moments = createMoments(document.querySelector('#moments-sheet'), {json});
+  const moments = createMoments(document.querySelector('#moments-sheet'), {
+    json, mediaUrl: id => `${apiBase}/v1/moments/media/${encodeURIComponent(id)}/content`,
+  });
   let me = null, room = null, you = null, visiting = null, players = null, uploadTimer = 0;
   const roster = new Map(), objects = new Map(), sent = new Map();
   const world = new THREE.Vector3();

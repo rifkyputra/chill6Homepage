@@ -7,7 +7,7 @@ export const apiBase = (import.meta.env.VITE_JOURNAL_API_URL || 'https://journal
 /** journal-api request with the login cookie. Returns the Response; throws with an Indonesian message when it fails. */
 export async function api(path,{method='GET',body}={}) {
   const headers = new Headers(), blob = body instanceof Blob;
-  if(body !== undefined) headers.set('Content-Type',blob ? 'application/gzip' : 'application/json');
+  if(body !== undefined) headers.set('Content-Type',blob ? (body.type || 'application/gzip') : 'application/json');
   let response;
   try {response = await fetch(`${apiBase}${path}`,{method,headers,credentials:'include',cache:'no-store',referrerPolicy:'no-referrer',body:body === undefined ? undefined : blob ? body : JSON.stringify(body)});}
   catch {throw Object.assign(new Error('Koneksi terputus. Coba lagi.'),{status:0});}

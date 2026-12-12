@@ -1,5 +1,8 @@
 import type { Env } from "../env";
 
+// Rotate interrupted uploads and failed object deletes behind untouched candidates.
+const RETRY_DELAY = 60000;
+
 export async function cleanupMoments(env: Env, now: number): Promise<void> {
   await env.DB.batch([
     // A later replacement's reservation may outlive its moment. Retire that photo
@@ -13,11 +16,16 @@ export async function cleanupMoments(env: Env, now: number): Promise<void> {
       "DELETE FROM moments WHERE id IN (SELECT id FROM moments WHERE expires_at<=? ORDER BY expires_at,id LIMIT 100)",
     ).bind(now),
   ]);
+  // Expiring in this claim fences new attachments. The retry deadline does not
+  // extend readability, and the observed upload marker protects late PUTs.
   const { results } = await env.DB.prepare(
-    `SELECT id,object_key,upload_started_at FROM moment_media WHERE expires_at<=?
-     AND NOT EXISTS (SELECT 1 FROM moments m WHERE m.media_id=moment_media.id AND m.expires_at>?)
-     ORDER BY expires_at,id LIMIT 100`,
-  ).bind(now, now).all<{ id: string; object_key: string; upload_started_at: number | null }>();
+    `UPDATE moment_media SET expires_at=min(expires_at,?),cleanup_after=? WHERE id IN (
+       SELECT id FROM moment_media WHERE expires_at<=? AND cleanup_after<=?
+       AND NOT EXISTS (SELECT 1 FROM moments m WHERE m.media_id=moment_media.id AND m.expires_at>?)
+       ORDER BY cleanup_after,expires_at,id LIMIT 100)
+     RETURNING id,object_key,upload_started_at`,
+  ).bind(now, now + RETRY_DELAY, now, now, now)
+    .all<{ id: string; object_key: string; upload_started_at: number | null }>();
   for (const photo of results) {
     try {
       await env.MEDIA.delete(photo.object_key);

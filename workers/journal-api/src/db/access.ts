@@ -6,6 +6,7 @@ export const ENTRY_ACCESS = `${JOURNAL_ACCESS} AND e.deleted_at IS NULL AND (e.s
 export const LOUNGE_ACCESS = `(u.id = ? OR EXISTS (SELECT 1 FROM lounge_guests g WHERE g.owner_id=u.id AND g.guest_id=?))`;
 // Alias m (moment or moment media). Bind actor id three times, then the request time.
 export const MOMENT_ACCESS = `(m.owner_id=? OR (
-  EXISTS (SELECT 1 FROM lounge_guests g WHERE g.owner_id=m.owner_id AND g.guest_id=?)
+  ? IN (SELECT g.guest_id FROM lounge_guests g JOIN user u ON u.id=g.guest_id
+    WHERE g.owner_id=m.owner_id ORDER BY g.added_at DESC,u.username ASC LIMIT 5)
   AND EXISTS (SELECT 1 FROM moments own WHERE own.owner_id=? AND own.expires_at>?)
 ))`;

@@ -20,8 +20,8 @@ export default defineConfig(({ mode }) => {
       },
       triggers: [
         triggers.scheduled({ schedule: "23 * * * *" }),
-        // Serialize consumers so a queued retry observes the previous success ledger.
-        triggers.queue({ name: "moment-push", maxConcurrency: 1 }),
+        // Serialize consumers so a queued retry observes the previous device claims.
+        triggers.queue({ name: `moment-push${suffix}`, maxConcurrency: 1 }),
       ],
       // One Lounge room per island owner, SQLite-backed storage for persisted object state.
       exports: { IslandRoom: workerExports.durableObject({ storage: "sqlite" }) },
@@ -29,7 +29,7 @@ export default defineConfig(({ mode }) => {
         DB: bindings.d1({ name: `chill6-journal${suffix}` }),
         MEDIA: bindings.r2({ name: `chill6-journal-private${suffix}` }),
         ISLAND_ROOM: bindings.durableObject({ worker: name, exportName: "IslandRoom" }),
-        MOMENT_PUSH: bindings.queue({ name: "moment-push" }),
+        MOMENT_PUSH: bindings.queue({ name: `moment-push${suffix}` }),
         BETTER_AUTH_URL: bindings.text(`https://${host}`),
         ALLOWED_ORIGIN: bindings.text("https://chill6.space"),
         BETTER_AUTH_SECRET: bindings.secret(),
