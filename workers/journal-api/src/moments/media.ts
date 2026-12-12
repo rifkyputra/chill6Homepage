@@ -1,11 +1,11 @@
 import type { RequestContext } from "../env";
+import { MOMENT_ACCESS } from "../db/access";
 import { AppError, notFound } from "../http/errors";
 import { readImage } from "../media/images";
 import { MOMENT_LIFE_MS } from "./types";
 import { requireMomentRead } from "./service";
 
 interface Photo {
-  owner_id: string;
   object_key: string;
   mime: string | null;
   byte_size: number | null;
@@ -60,12 +60,22 @@ export async function uploadPhoto(ctx: RequestContext, id: string, request: Requ
 }
 
 export async function readPhoto(ctx: RequestContext, id: string, request: Request, bucket: R2Bucket): Promise<Response> {
-  // Authorize before touching R2, including HEAD requests.
+  // Resolve only ownership before the preliminary access/error classification.
+  const owner = await ctx.db.prepare(
+    "SELECT owner_id FROM moment_media WHERE id=? AND state='ready' AND expires_at>?",
+  ).bind(id, ctx.now).first<{ owner_id: string }>();
+  if (!owner) notFound();
+  await requireMomentRead(ctx, owner.owner_id);
+  // Final metadata selection rechecks access atomically, before touching R2.
   const photo = await ctx.db.prepare(
-    "SELECT owner_id,object_key,mime,byte_size FROM moment_media WHERE id=? AND state='ready' AND expires_at>?",
-  ).bind(id, ctx.now).first<Photo>();
-  if (!photo || !photo.mime || photo.byte_size === null) notFound();
-  await requireMomentRead(ctx, photo.owner_id);
+    `SELECT m.object_key,m.mime,m.byte_size FROM moment_media m
+     WHERE m.id=? AND m.state='ready' AND m.expires_at>? AND ${MOMENT_ACCESS}`,
+  ).bind(id, ctx.now, ctx.actor.userId, ctx.actor.userId, ctx.actor.userId, ctx.now).first<Photo>();
+  if (!photo) {
+    await requireMomentRead(ctx, owner.owner_id);
+    notFound();
+  }
+  if (!photo.mime || photo.byte_size === null) notFound();
   let body: ReadableStream | null = null;
   if (request.method === "HEAD") {
     const object = await bucket.head(photo.object_key);

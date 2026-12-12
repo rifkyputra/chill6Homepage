@@ -1,4 +1,5 @@
 import type { RequestContext } from "../env";
+import { MOMENT_ACCESS } from "../db/access";
 import { AppError, invalid, notFound } from "../http/errors";
 import { isGuest } from "../lounge/store";
 import { jakartaDate } from "./day";
@@ -42,9 +43,11 @@ export async function listOwn(ctx: RequestContext): Promise<MomentView[]> {
 
 async function listForOwner(ctx: RequestContext, ownerId: string): Promise<MomentView[]> {
   const { results } = await ctx.db.prepare(
-    `SELECT id,created_at AS createdAt,expires_at AS expiresAt,text,media_id AS mediaId
-     FROM moments WHERE owner_id=? AND expires_at>? ORDER BY created_at,id`,
-  ).bind(ownerId, ctx.now).all<MomentView>();
+    `SELECT m.id,m.created_at AS createdAt,m.expires_at AS expiresAt,m.text,m.media_id AS mediaId
+     FROM moments m WHERE m.owner_id=? AND m.expires_at>? AND ${MOMENT_ACCESS} ORDER BY m.created_at,m.id`,
+  ).bind(ownerId, ctx.now, ctx.actor.userId, ctx.actor.userId, ctx.actor.userId, ctx.now).all<MomentView>();
+  // An empty island and revoked access both yield no rows; classify from fresh access.
+  if (results.length === 0) await requireMomentRead(ctx, ownerId);
   return results;
 }
 

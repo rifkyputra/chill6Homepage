@@ -124,6 +124,8 @@ Photo reservations expire after 259200000 ms. Uploads use the shared `readImage`
 
 Lists filter expiry at read time and sort by creation timestamp then id ascending; they return `{items}` without pagination. Deletes are owner-scoped and idempotent. Island lists and photo reads (including HEAD) always allow the owner; other callers need a current `lounge_guests` row and any own moment with `expires_at > now`, not necessarily today's. A non-guest gets 404 before the window check; a guest without a living own moment gets 403 `MOMENT_WINDOW`. The shared check runs on each request before reading moment content or touching R2, so guest removal closes the next read. Photo reads also filter media expiry at read time. All routes inherit session authentication, mutation Origin checks and private no-store headers. There is no queue, ring, push sink or physical expiry cleanup.
 
+The final moment-row and photo-metadata SQL statements include the owner-or-current-guest-with-living-moment predicate, rather than trusting preliminary access checks. If a final read returns no rows, access is checked again to distinguish an empty island or unavailable photo from a revoked guest (404) or closed caller window (403 `MOMENT_WINDOW`). Revocation committed before the final SQL read cannot expose the owner's content.
+
 `momentGuests(db, ownerId)` returns `{id,username}` for at most five current guests, ordered by `added_at DESC, username ASC`. This is a read-only bound: extra rows inserted through SQL stay in the table and remain guest memberships. It does not change the Lounge guest-add cap or room player limit.
 
 

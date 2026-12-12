@@ -1,6 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { jakartaDate } from "../src/moments/day";
 import * as momentService from "../src/moments/service";
+import { readPhoto } from "../src/moments/media";
+import { AppError } from "../src/http/errors";
+import type { RequestContext } from "../src/env";
 import type { MomentView } from "../src/moments/types";
 import { MAX_IMAGE_BYTES } from "../src/media/images";
 import { runtime, origin, type Runtime, type TestUser } from "./helpers/runtime";
@@ -201,6 +204,76 @@ describe("moments", () => {
     expect((await rt.request(`/v1/lounge/guests/${guest.username}`, owner.cookie, "DELETE")).status).toBe(204);
     await denied(guest, 404, "NOT_FOUND");
   });
+  test.each(
+    ["remove guest", "expire caller moment"].flatMap((revocation) =>
+      ["list", "empty list", "GET", "HEAD"].map((surface) => ({ revocation, surface })),
+    ),
+  )("$surface rejects access lost after the window check: $revocation", async ({ revocation, surface }) => {
+    const owner = await user(), guest = await user();
+    const { id } = await reservePhoto(owner);
+    expect((await uploadPhoto(owner, id)).status).toBe(200);
+    if (surface !== "empty list")
+      expect((await save(owner, { mediaId: id })).status).toBe(201);
+    const own = await (await save(guest, { text: "window fixture" })).json<MomentView>();
+    expect((await rt.request("/v1/lounge/guests", owner.cookie, "POST", { username: guest.username })).status).toBe(201);
+    let interleaved = false;
+    // Keep real D1 statements; pause only after the preliminary window result exists.
+    const db = new Proxy(rt.db, {
+      get(target, key) {
+        if (key !== "prepare") {
+          const value = Reflect.get(target, key);
+          return typeof value === "function" ? value.bind(target) : value;
+        }
+        return (sql: string) => {
+          const statement = target.prepare(sql);
+          if (!sql.startsWith("SELECT 1 FROM moments ")) return statement;
+          function wrap(statement: D1PreparedStatement): D1PreparedStatement {
+            return new Proxy(statement, {
+              get(target, key) {
+                if (key === "bind") return (...values: unknown[]) => wrap(target.bind(...values));
+                if (key === "first") return async () => {
+                  const result = await target.first();
+                  if (!interleaved) {
+                    interleaved = true;
+                    if (revocation === "remove guest")
+                      await rt.db.prepare("DELETE FROM lounge_guests WHERE owner_id=? AND guest_id=?")
+                        .bind(owner.id, guest.id).run();
+                    else
+                      await rt.db.prepare("UPDATE moments SET expires_at=? WHERE id=?")
+                        .bind(own.createdAt - 1, own.id).run();
+                  }
+                  return result;
+                };
+                const value = Reflect.get(target, key);
+                return typeof value === "function" ? value.bind(target) : value;
+              },
+            });
+          }
+          return wrap(statement);
+        };
+      },
+    });
+    const ctx: RequestContext = {
+      db, actor: { userId: guest.id, username: guest.username }, now: Date.now(),
+    };
+    let outcome = { status: 200, code: "" };
+    try {
+      if (surface === "list" || surface === "empty list")
+        await momentService.listIsland(ctx, owner.username);
+      else
+        await readPhoto(ctx, id, new Request(`http://localhost/v1/moments/media/${id}/content`, { method: surface }),
+          await rt.mf.getR2Bucket("MEDIA") as unknown as R2Bucket);
+    } catch (error) {
+      if (!(error instanceof AppError)) throw error;
+      outcome = { status: error.status, code: error.code };
+    }
+    expect(interleaved).toBe(true);
+    // Assert only the denial outcome, so failures cannot print content or photo bytes.
+    expect(outcome).toEqual(revocation === "remove guest"
+      ? { status: 404, code: "NOT_FOUND" }
+      : { status: 403, code: "MOMENT_WINDOW" });
+  });
+
 
   test("owners may list an empty island and island reads hide unknown owners", async () => {
     const owner = await user();
