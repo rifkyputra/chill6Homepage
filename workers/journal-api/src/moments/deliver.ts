@@ -9,6 +9,14 @@ export interface PushRequest {
   payload: { title: "chill6"; body: string; url: "https://chill6.space/lounge" };
 }
 
+// Only an explicit provider rejection can make another attempt safe. Network
+// failures (including lost responses) leave acceptance unknown and keep the claim.
+class PushRejected extends Error {
+  constructor(readonly retryable: boolean) {
+    super("Web push rejected");
+  }
+}
+
 export async function deliverMomentPush(
   env: Env,
   message: MomentPushMessage,
@@ -48,13 +56,21 @@ export async function deliverMomentPush(
         // may miss one ring, but must never resend a possibly accepted ring.
         const claim = await env.DB.prepare(
           `INSERT INTO moment_push_subscription_deliveries(moment_id,updated_at,guest_id,endpoint)
-           SELECT id,?,?,? FROM moments WHERE id=? AND owner_id=? AND expires_at>?
+           SELECT m.id,?,?,? FROM moments m WHERE m.id=? AND m.owner_id=? AND m.expires_at>?
+           AND ? IN (SELECT g.guest_id FROM lounge_guests g JOIN user u ON u.id=g.guest_id
+             WHERE g.owner_id=m.owner_id ORDER BY g.added_at DESC,u.username ASC LIMIT 5)
            ON CONFLICT(moment_id,updated_at,guest_id,endpoint) DO NOTHING
            RETURNING endpoint`,
-        ).bind(message.updatedAt, guest.id, subscription.endpoint, message.momentId, message.ownerId, now).first();
+        ).bind(message.updatedAt, guest.id, subscription.endpoint, message.momentId, message.ownerId, now, guest.id).first();
         if (claim) await push.send({ ...subscription, payload });
-      } catch {
-        // Retain claims even on transport errors: acceptance can be ambiguous.
+      } catch (error) {
+        if (error instanceof PushRejected && error.retryable) {
+          await env.DB.prepare(
+            `DELETE FROM moment_push_subscription_deliveries
+             WHERE moment_id=? AND updated_at=? AND guest_id=? AND endpoint=?`,
+          ).bind(message.momentId, message.updatedAt, guest.id, subscription.endpoint).run();
+        }
+        // Successful, permanent-rejection and ambiguous attempts remain claimed.
         guestFailed = true;
       }
     }
@@ -152,6 +168,7 @@ export async function sendWebPush(env: Env, request: PushRequest): Promise<void>
     body: concat(header, senderPublic, ciphertext).buffer,
   });
   // A push service's response can contain the endpoint; never include it in errors.
-  await response.body?.cancel();
-  if (!response.ok) throw new Error("Web push rejected");
+  // Body disposal must not hide the provider's explicit acceptance/rejection.
+  await response.body?.cancel().catch(() => {});
+  if (!response.ok) throw new PushRejected(response.status === 429 || response.status >= 500);
 }

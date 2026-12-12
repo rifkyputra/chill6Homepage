@@ -149,6 +149,47 @@ describe('moment sheet save lifecycle', () => {
     expect(ui.save().disabled).toBe(false);
   });
 
+  test.each(['save','delete'])('pending %s refreshes the current island without losing a newer text/photo draft', async action => {
+    const response = deferred(), reads = [];
+    const now = Date.now();
+    let own = [
+      {id:'older',createdAt:now-86400000,expiresAt:now+60000,text:'Older'},
+      {id:'today',createdAt:now,expiresAt:now+60000,text:'Today'},
+    ];
+    const ui = sheet(async (path, options) => {
+      if(options) {
+        await response.promise;
+        if(action === 'delete') own = own.filter(moment => moment.id !== 'today');
+        return {};
+      }
+      if(path === '/v1/moments') return {items:own};
+      reads.push(path);
+      return {items:[{id:path,text:path.endsWith('/A/moments') ? 'Island A' : 'Island B',expiresAt:now+60000}]};
+    });
+    await ui.controller.load('aku','A');
+    ui.edit('Submitted draft');
+    const pending = action === 'save'
+      ? ui.form().onsubmit({preventDefault() {}})
+      : elements(ui.content).find(element => element.textContent === 'Hapus momen hari ini').onclick();
+    ui.dialog.querySelector('#close-moments').onclick();
+    await ui.controller.load('aku','B');
+    ui.open.onclick();
+    await ui.controller.load('aku','B');
+    ui.edit('Newer unsaved draft');
+    ui.pick(new File(['synthetic'], 'new.png', {type:'image/png'}));
+    const preview = elements(ui.content).find(element => element.tagName === 'img').src;
+    response.resolve({});
+    await pending;
+    expect(ui.dialog.open).toBe(true);
+    expect(reads.at(-1)).toBe('/v1/lounge/islands/B/moments');
+    expect(ui.content.textContent).toContain('Island B');
+    expect(ui.content.textContent).not.toContain('Island A');
+    expect(ui.input().value).toBe('Newer unsaved draft');
+    expect(elements(ui.content).find(element => element.tagName === 'img').src).toBe(preview);
+    expect(ui.save().disabled).toBe(false);
+    if(action === 'delete') expect(ui.content.textContent).not.toContain('Today');
+  });
+
   test('photo-only saves upload through moment routes, preserve attachments on text edits, and replace photos', async () => {
     const writes = [];
     let own = [], media = 0;

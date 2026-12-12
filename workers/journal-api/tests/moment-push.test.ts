@@ -142,6 +142,73 @@ describe("moment rings", () => {
     expect(await deliveries(f.message)).toEqual(f.guests.map((guest) => guest.id).sort());
   });
 
+  test.each([503, 429, 400, 410, "network"] as const)(
+    "the real sender retries only definite transient rejection (%s), without replaying accepted devices",
+    async rejection => {
+      const f = await fixture();
+      const receiver = await crypto.subtle.generateKey({name:"ECDH",namedCurve:"P-256"}, true, ["deriveBits"]) as CryptoKeyPair;
+      const vapid = await crypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"}, true, ["sign","verify"]) as CryptoKeyPair;
+      const publicKey = encode(await crypto.subtle.exportKey("raw", vapid.publicKey) as ArrayBuffer);
+      const privateKey = (await crypto.subtle.exportKey("jwk", vapid.privateKey) as JsonWebKey).d!;
+      const senderEnv = {...env, VAPID_PUBLIC_KEY:publicKey, VAPID_PRIVATE_KEY:privateKey, VAPID_SUBJECT:"mailto:synthetic@example.invalid"};
+      const devices = [await subscribe(f.guests[0]), await subscribe(f.guests[0])];
+      const p256dh = encode(await crypto.subtle.exportKey("raw", receiver.publicKey) as ArrayBuffer);
+      const auth = encode(crypto.getRandomValues(new Uint8Array(16)));
+      for (const [index, device] of devices.entries())
+        await rt.db.prepare("UPDATE push_subscriptions SET p256dh=?,auth=?,created_at=? WHERE endpoint=?")
+          .bind(p256dh, auth, now+index, device.endpoint).run();
+      const attempts: number[] = [];
+      let rejected = false;
+      vi.spyOn(globalThis, "fetch").mockImplementation(async input => {
+        const device = devices.findIndex(item => item.endpoint === String(input));
+        attempts.push(device);
+        if (device === 1 && !rejected) {
+          rejected = true;
+          if (rejection === "network") throw new Error("synthetic lost response");
+          return new Response(null, {status:rejection});
+        }
+        return new Response(null, {status:201});
+      });
+      const push = {send:(request: PushRequest) => sendWebPush(senderEnv, request)};
+      await expect(deliverMomentPush(env, f.message, push, now)).rejects.toThrow("Moment push delivery failed");
+      expect(attempts).toEqual([0,1]);
+      const retryable = rejection === 503 || rejection === 429;
+      expect(await rt.db.prepare("SELECT count(*) AS n FROM moment_push_subscription_deliveries WHERE moment_id=?")
+        .bind(f.message.momentId).first("n")).toBe(retryable ? 1 : 2);
+      await deliverMomentPush(env, f.message, push, now);
+      await deliverMomentPush(env, f.message, push, now);
+      expect(attempts).toEqual(retryable ? [0,1,1] : [0,1]);
+      expect(await deliveries(f.message)).toEqual([f.guests[0].id]);
+    },
+  );
+
+  test.each(["removed", "outside newest five"])("device claim skips a guest %s during another guest's send", async revocation => {
+    const f = await fixture(2);
+    const devices = [await subscribe(f.guests[0]), await subscribe(f.guests[1])];
+    const attempts: number[] = [];
+    const push = {async send(request: PushRequest) {
+      attempts.push(devices.findIndex(device => device.endpoint === request.endpoint));
+      if (revocation === "removed") {
+        await rt.db.prepare("DELETE FROM lounge_guests WHERE owner_id=? AND guest_id=?")
+          .bind(owner.id, f.guests[0].id).run();
+      } else {
+        for (let i=0; i<5; i++) {
+          const guest = await rt.user(crypto.randomUUID());
+          await rt.db.prepare("INSERT INTO lounge_guests(owner_id,guest_id,added_at) VALUES (?,?,?)")
+            .bind(owner.id, guest.id, now+10+i).run();
+        }
+      }
+    }};
+    // Revocation can leave the old recipient snapshot incomplete; its retry
+    // reevaluates recipients, without ever contacting the revoked device.
+    await Promise.allSettled([deliverMomentPush(env, f.message, push, now)]);
+    await deliverMomentPush(env, f.message, push, now);
+    expect(attempts).toEqual([1]);
+    expect(await rt.db.prepare(
+      "SELECT count(*) AS n FROM moment_push_subscription_deliveries WHERE moment_id=? AND guest_id=?",
+    ).bind(f.message.momentId, f.guests[0].id).first("n")).toBe(0);
+  });
+
   test.each([
     ["A-success/B-failure", 1],
     ["A-failure/B-success", 0],

@@ -122,11 +122,18 @@ export function createMoments(dialog, {json, mediaUrl}) {
       render();
     } catch(error) {if(request === revision) {status.textContent = error.message; render();}}
   }
+  async function refreshAfterMutation(username, message) {
+    if(viewer !== username) return;
+    // Refresh where the user is now, not where a pending mutation began.
+    const request = revision + 1;
+    await load(viewer, owner);
+    if(request === revision) status.textContent = message;
+  }
   async function onSave(text) {
     if(state.saving) return false;
     if(!viewer) {status.textContent = 'Masuk di Jurnal dulu.'; return false;}
     // Editing away and back to the same text still creates a newer draft.
-    const submittedVersion = draftVersion, file = state.file, username = viewer, islandOwner = owner;
+    const submittedVersion = draftVersion, file = state.file, username = viewer;
     let mediaId = state.mediaId;
     state.saving = true; render();
     try {
@@ -137,20 +144,20 @@ export function createMoments(dialog, {json, mediaUrl}) {
       }
       await json('/v1/moments/today', {method:'PUT', body:{text:text || null, mediaId}});
       if(draftVersion === submittedVersion) {state.draft = ''; clearFile(); state.mediaId = mediaId;}
-      if(viewer === username) {await load(username, islandOwner); status.textContent = 'Momen tersimpan.';}
+      await refreshAfterMutation(username, 'Momen tersimpan.');
       return true;
-    } catch(error) {status.textContent = error.message; return false;}
+    } catch(error) {if(viewer === username) status.textContent = error.message; return false;}
     finally {state.saving = false; render();}
   }
   async function onDelete(id) {
     if(state.saving || !viewer) return;
-    const username = viewer, islandOwner = owner;
+    const username = viewer, submittedVersion = draftVersion;
     state.saving = true; render();
     try {
       await json(`/v1/moments/${encodeURIComponent(id)}`, {method:'DELETE'});
-      clearFile(); state.mediaId = null;
-      if(viewer === username) {await load(username, islandOwner); status.textContent = 'Momen dihapus.';}
-    } catch(error) {status.textContent = error.message;}
+      if(viewer === username && draftVersion === submittedVersion) {clearFile(); state.mediaId = null;}
+      await refreshAfterMutation(username, 'Momen dihapus.');
+    } catch(error) {if(viewer === username) status.textContent = error.message;}
     finally {state.saving = false; render();}
   }
   async function onEnable() {
