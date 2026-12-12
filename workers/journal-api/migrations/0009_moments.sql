@@ -9,3 +9,4 @@ CREATE TRIGGER moments_media_update_expiry AFTER UPDATE OF media_id ON moments W
 CREATE TABLE push_subscriptions (endpoint TEXT PRIMARY KEY NOT NULL, user_id TEXT NOT NULL REFERENCES user(id), p256dh TEXT NOT NULL, auth TEXT NOT NULL, created_at INTEGER NOT NULL);
 CREATE INDEX push_subscriptions_user_created ON push_subscriptions(user_id,created_at,endpoint);
 CREATE TABLE moment_push_deliveries (moment_id TEXT NOT NULL REFERENCES moments(id) ON DELETE CASCADE, updated_at INTEGER NOT NULL, guest_id TEXT NOT NULL REFERENCES user(id), PRIMARY KEY (moment_id,updated_at,guest_id));
+CREATE TABLE moment_push_subscription_deliveries (moment_id TEXT NOT NULL REFERENCES moments(id) ON DELETE CASCADE, updated_at INTEGER NOT NULL, guest_id TEXT NOT NULL REFERENCES user(id), endpoint TEXT NOT NULL, PRIMARY KEY (moment_id,updated_at,guest_id,endpoint));

@@ -143,6 +143,74 @@ describe("moment rings", () => {
     expect(await deliveries(f.message)).toEqual(f.guests.map((guest) => guest.id).sort());
   });
 
+  test.each([
+    ["A-success/B-failure", 1],
+    ["A-failure/B-success", 0],
+  ] as const)("persists device progress and isolates %s", async (_order, failedDevice) => {
+    const f = await fixture();
+    const devices = [await subscribe(f.guests[0]), await subscribe(f.guests[0])];
+    for (let i = 0; i < devices.length; i++) {
+      await rt.db.prepare("UPDATE push_subscriptions SET created_at=? WHERE endpoint=?")
+        .bind(now - 2 + i, devices[i].endpoint).run();
+    }
+    const attempts: number[] = [];
+    let failing = true;
+    const push = {
+      async send(request: PushRequest) {
+        const device = devices.findIndex((item) => item.endpoint === request.endpoint);
+        attempts.push(device);
+        if (device === failedDevice && failing) throw new Error("synthetic device outage");
+      },
+    };
+    await expect(deliverMomentPush(env, f.message, push, now)).rejects.toThrow("Moment push delivery failed");
+    expect(attempts).toEqual([0, 1]);
+    expect(await deliveries(f.message)).toEqual([]);
+
+    // A still-broken device must neither replay nor starve the healthy device.
+    await expect(deliverMomentPush(env, f.message, push, now)).rejects.toThrow("Moment push delivery failed");
+    expect(attempts).toEqual([0, 1, failedDevice]);
+    expect(await deliveries(f.message)).toEqual([]);
+    expect(await rt.db.prepare(
+      "SELECT count(*) AS n FROM moment_push_subscription_deliveries WHERE moment_id=? AND updated_at=? AND guest_id=?",
+    ).bind(f.message.momentId, f.message.updatedAt, f.guests[0].id).first("n")).toBe(1);
+
+    failing = false;
+    await deliverMomentPush(env, f.message, push, now);
+    expect(attempts).toEqual([0, 1, failedDevice, failedDevice]);
+    expect(await deliveries(f.message)).toEqual([f.guests[0].id]);
+    await deliverMomentPush(env, f.message, push, now);
+    expect(attempts).toEqual([0, 1, failedDevice, failedDevice]);
+    expect(await rt.db.prepare(
+      "SELECT count(*) AS n FROM moment_push_subscription_deliveries WHERE moment_id=? AND updated_at=? AND guest_id=?",
+    ).bind(f.message.momentId, f.message.updatedAt, f.guests[0].id).first("n")).toBe(2);
+
+    const replacement = { ...f.message, kind: "replaced" as const, updatedAt: now };
+    await rt.db.prepare("UPDATE moments SET updated_at=? WHERE id=?").bind(now, f.message.momentId).run();
+    attempts.length = 0;
+    await deliverMomentPush(env, replacement, push, now);
+    expect(attempts).toEqual([0, 1]);
+    expect(await deliveries(replacement)).toEqual([f.guests[0].id]);
+  });
+
+  test("waits for a subscription added during delivery without replaying the earlier device", async () => {
+    const f = await fixture();
+    const first = await subscribe(f.guests[0]);
+    let second: Omit<PushRequest, "payload"> | undefined;
+    const attempts: number[] = [];
+    const push = {
+      async send(request: PushRequest) {
+        attempts.push(request.endpoint === first.endpoint ? 0 : 1);
+        if (!second) second = await subscribe(f.guests[0]);
+      },
+    };
+    await expect(deliverMomentPush(env, f.message, push, now)).rejects.toThrow("Moment push delivery failed");
+    expect(attempts).toEqual([0]);
+    expect(await deliveries(f.message)).toEqual([]);
+    await deliverMomentPush(env, f.message, push, now);
+    expect(attempts).toEqual([0, 1]);
+    expect(await deliveries(f.message)).toEqual([f.guests[0].id]);
+  });
+
   test("does not consider transport success done until its delivery row is persisted", async () => {
     const f = await fixture();
     await subscribe(f.guests[0]);
@@ -157,7 +225,7 @@ describe("moment rings", () => {
     await deliverMomentPush(env, f.message, { send }, now);
     expect(await deliveries(f.message)).toEqual([f.guests[0].id]);
     await deliverMomentPush(env, f.message, { send }, now);
-    expect(send).toHaveBeenCalledTimes(2);
+    expect(send).toHaveBeenCalledTimes(1);
   });
 
   test("authenticates every push route, including the public key", async () => {

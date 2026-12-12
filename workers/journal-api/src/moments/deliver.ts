@@ -33,18 +33,46 @@ export async function deliverMomentPush(
     ).bind(message.momentId, message.updatedAt, guest.id).first();
     if (delivered) continue;
     const { results } = await env.DB.prepare(
-      "SELECT endpoint,p256dh,auth FROM push_subscriptions WHERE user_id=? ORDER BY created_at,endpoint",
-    ).bind(guest.id).all<Omit<PushRequest, "payload">>();
+      `SELECT s.endpoint,s.p256dh,s.auth,EXISTS (
+         SELECT 1 FROM moment_push_subscription_deliveries d
+         WHERE d.moment_id=? AND d.updated_at=? AND d.guest_id=s.user_id AND d.endpoint=s.endpoint
+       ) AS delivered FROM push_subscriptions s WHERE s.user_id=? ORDER BY s.created_at,s.endpoint`,
+    ).bind(message.momentId, message.updatedAt, guest.id)
+      .all<Omit<PushRequest, "payload"> & { delivered: number }>();
     if (results.length === 0) continue;
+    let guestFailed = false;
+    for (const { delivered: deviceDelivered, ...subscription } of results) {
+      if (deviceDelivered) continue;
+      try {
+        await push.send({ ...subscription, payload });
+        await env.DB.prepare(
+          `INSERT INTO moment_push_subscription_deliveries(moment_id,updated_at,guest_id,endpoint)
+           SELECT id,?,?,? FROM moments WHERE id=? AND owner_id=? AND updated_at=? AND expires_at>?
+           ON CONFLICT(moment_id,updated_at,guest_id,endpoint) DO NOTHING`,
+        ).bind(message.updatedAt, guest.id, subscription.endpoint, message.momentId, message.ownerId, message.updatedAt, now).run();
+      } catch {
+        // Keep earlier device successes and still attempt every later device.
+        guestFailed = true;
+      }
+    }
+    if (guestFailed) {
+      failed = true;
+      continue;
+    }
     try {
-      for (const subscription of results) await push.send({ ...subscription, payload });
-      // A retry is done only after every subscription succeeds AND D1 records it.
-      // Never clear another guest's success when this guest's transport fails.
-      await env.DB.prepare(
+      // Recheck current subscriptions: one may have been added while sends ran.
+      // Completion requires every current device's success to be durable in D1.
+      const result = await env.DB.prepare(
         `INSERT INTO moment_push_deliveries(moment_id,updated_at,guest_id)
-         SELECT id,?,? FROM moments WHERE id=? AND owner_id=? AND updated_at=? AND expires_at>?
-         ON CONFLICT(moment_id,updated_at,guest_id) DO NOTHING`,
-      ).bind(message.updatedAt, guest.id, message.momentId, message.ownerId, message.updatedAt, now).run();
+         SELECT m.id,?,? FROM moments m WHERE m.id=? AND m.owner_id=? AND m.updated_at=? AND m.expires_at>?
+         AND NOT EXISTS (
+           SELECT 1 FROM push_subscriptions s WHERE s.user_id=? AND NOT EXISTS (
+             SELECT 1 FROM moment_push_subscription_deliveries d
+             WHERE d.moment_id=m.id AND d.updated_at=? AND d.guest_id=s.user_id AND d.endpoint=s.endpoint
+           )
+         ) ON CONFLICT(moment_id,updated_at,guest_id) DO NOTHING`,
+      ).bind(message.updatedAt, guest.id, message.momentId, message.ownerId, message.updatedAt, now, guest.id, message.updatedAt).run();
+      if (result.meta.changes === 0) failed = true;
     } catch {
       failed = true;
     }
