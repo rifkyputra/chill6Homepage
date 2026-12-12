@@ -28,9 +28,9 @@ The Lounge island is an outdoor place. Rifky wants to click the cabin door, go i
 
 ## Current behaviour
 
-The cabin is a closed prop on the level shelf, with a door mesh (material `door`), a porch light, and the `cabin-walk` path. The walker treats cabin walls as obstacles and the cabin path as ground. The door is not an interactable. Interactables and their effects live in `shared/lounge-rules.json`. The swing and the bench are `occupy` actions: the menu walks you to the object, the room grants a slot, and walking or leaving sends `release`. A player holds at most one slot. The island room syncs presence as `{p, yaw, moving}` and occupancy with the player. The journal stores a photo only as an image block inside an entry (`POST /v1/journals/:id/entries`, then the existing media reserve and upload). Lounge itself works logged out. Visiting another island needs a journal login. Hiding the cabin in decor removes it. Saved islands keep their scene until the user chooses "Gunakan layout terbaru".
+The cabin is a closed prop with an unnamed `door` material mesh, a porch light and a `cabin-walk` path. Walls are obstacles. Bench and swing use `occupy` and release on movement. The page currently redirects unauthenticated visitors to Jurnal, despite the account-free Lounge design. Restore local island access for logged-out visitors; visits, multiplayer and journal writes still require authentication. Saved islands keep their layout until "Gunakan layout terbaru".
 
-`git fetch` against GitHub failed in this session (public key denied), so this description is from the local `main` tree, not a proven fresh `origin/main`.
+The contract below takes precedence over the implementation plan's illustrative snippets.
 
 ## Approaches
 
@@ -44,9 +44,13 @@ The cabin is a closed prop on the level shelf, with a door mesh (material `door`
 
 The island door is an interactable named `cabin-door`, type `door`, action `enter`, effect `occupy`, five slots, the same cap as the island. The menu label is Masuk. The avatar walks to a reachable point in front of the door, as the bench does. If that point cannot be reached, the notice is "Pintu belum bisa dijangkau." When the room grants the slot, the view cuts to the house and the avatar stands inside, in front of the inner door, off the booth mark.
 
+Use the existing `door:<mesh UUID>` target, not a hard-coded sample ID. Logged out, arrival grants entry locally. With a live session, arrival requests entry; only an `objects` update listing this player grants it. Denial, loss of connection, island replacement or hiding the cabin cancels pending entry or returns the player outside. A late grant must not reopen the room. Keluar is local and releases the original target, never a second occupancy request.
+
 The inner door is only in the local room. Its action is Keluar. That clears the island-door slot the same way standing up from a bench sends `release`, then puts you on the cabin path outside. Walking inside the room does not send `release`. Taking another seat (the swing or a bench) is impossible from the room, because those objects are not there. Disconnecting releases the slot, as it does today.
 
 People still outside do not draw an avatar for someone who holds the door slot. They do not see a ghost on the porch. People inside draw those avatars in the room and apply the same presence messages in room coordinates. Room coordinates stay within the existing ±100 presence limit.
+
+Hide labels as well as bodies in both directions. Never interpolate between places: discard the previous place's position on a door transition and snap to the next presence. Send release before outdoor presence. Keep the island avatar at the porch in snapshots, even during indoor settings changes or export.
 
 A saved island whose door mesh was never named still works: a mesh under the cabin with material `door` is tagged `cabin-door`. If the cabin decor is off, there is no door and no way in. The room is not written into the island JSON and is not uploaded.
 
@@ -58,9 +62,11 @@ The booth is a click target inside the room, with two local actions, Foto karakt
 
 Foto karakter renders one still from a camera aimed at the booth mark. The still contains the avatars standing on that mark, local and remote, with their current look and pose, and without name labels. Anyone else in the room is outside that frame. If nobody is on the mark, the notice is "Berdiri di tanda dulu." and no picture is taken. Anyone inside may press it. The file stays with the person who pressed it.
 
-Foto kamera asks for the device camera, keeps one frame, and stops the stream. If permission is refused, the notice says so and Foto karakter still works. The frame is the taker's face only. It is never sent over the island socket and never shown to anyone else.
+Foto kamera requests video only, preferring the front camera. It captures one local frame, not a face crop. Stop every track on success, cancellation or failure, including permission granted after leaving. Denial shows "Kamera tidak diizinkan." without disabling Foto karakter. Neither image travels over the island socket.
 
 Each successful still can be downloaded immediately. When the journal session exists, Simpan ke jurnal asks which book the taker can write in, then creates a draft entry in that book. The title is "Photobooth", the date is today in Asia/Jakarta, and the document is that one image. The existing editor upload path is reused. The entry stays a draft. Logged out, the save control is absent. Download still works.
+
+Show a private preview with an explicit Unduh action, not an automatic download. Offer only books with `capabilities.canCreateEntry`, including writable shared books where drafts are author-private. Confirm the destination before uploading. Prevent duplicate submissions and report partial failures: the draft must exist before media reservation, so a failed upload can leave an incomplete draft. Never report success until the revision-checked image update succeeds.
 
 ## Calls made here
 
@@ -95,5 +101,5 @@ Each successful still can be downloaded immediately. When the journal session ex
 
 - Registry: `door` has five slots and `enter` is `occupy`. The interactable tests still pass.
 - Client: entering does not release on room movement. Keluar does. The character shot includes only avatars on the mark. A denied camera leaves the character action usable.
-- Worker: the existing occupy tests cover the effect. One test that `enter` resolves and a sixth occupant is denied.
+- Worker: all five members can occupy the same door. The sixth connection is refused at island admission, not by a sixth door action.
 - No production deploy unless Rifky asks.

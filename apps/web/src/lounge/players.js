@@ -24,7 +24,9 @@ export class Puppet {
     this.label.className = 'player-name'; this.label.setAttribute('aria-hidden','true');
     this.label.textContent = player.username;
     this.look(player.look);
-    if(player.presence) this.presence(player.presence,true);
+    this.indoors = false;
+    this.resetPresence();
+    if(player.presence) this.presence(player.presence);
     parent.add(this.object);
   }
   look(look = {}) {
@@ -41,25 +43,42 @@ export class Puppet {
     const hat = this.object.getObjectByName('hat');
     if(hat) hat.visible = look.hat !== false;
   }
-  presence({p,yaw,moving},snap=false) {
+  resetPresence() {
+    this.positioned = false;
+    this.object.visible = false;
+    this.label.hidden = true;
+  }
+  presence({p,yaw,moving}) {
     if(!Array.isArray(p) || p.length !== 3 || !p.every(Number.isFinite)) return;
     this.target.fromArray(p); this.yaw = Number.isFinite(yaw) ? yaw : this.yaw; this.moving = Boolean(moving);
-    if(snap) {this.object.position.copy(this.object.parent?.worldToLocal(this.target.clone()) ?? this.target); this.object.rotation.y = this.yaw;}
+    this.positioned = true;
   }
   rest() {for(const joint of Object.values(this.joints)) joint.rotation.set(0,0,0);}
   /** Moves toward the latest report; returns true while anything visibly changed. */
-  step(dt,matrix,offset) {
-    const object = this.object, before = object.position.clone();
+  step(dt,indoors,goal) {
+    const object = this.object;
+    if(!this.positioned || this.indoors !== indoors) {
+      if(!object.visible) return false;
+      object.visible = false;
+      this.label.hidden = true;
+      return true;
+    }
+    const snap = !object.visible;
+    object.visible = true;
     this.rest();
     if(this.seated) {
       // Seat transform comes from the occupied object's controller (for example the swing seat).
       this.seated(object,this.joints,this.hip);
       return true;
     }
-    const goal = object.parent.worldToLocal(this.target.clone());
-    object.position.lerp(goal,Math.min(1,dt*SMOOTH));
-    object.rotation.set(0,object.rotation.y+Math.atan2(Math.sin(this.yaw-object.rotation.y),Math.cos(this.yaw-object.rotation.y))*Math.min(1,dt*SMOOTH),0);
-    const travelled = before.distanceTo(object.position);
+    object.parent.worldToLocal(goal.copy(this.target));
+    const amount = Math.min(1,dt*SMOOTH);
+    const travelled = snap ? 0 : object.position.distanceTo(goal)*amount;
+    if(snap) {object.position.copy(goal); object.rotation.set(0,this.yaw,0);}
+    else {
+      object.position.lerp(goal,amount);
+      object.rotation.set(0,object.rotation.y+Math.atan2(Math.sin(this.yaw-object.rotation.y),Math.cos(this.yaw-object.rotation.y))*amount,0);
+    }
     if(this.moving || travelled > .002) {
       this.phase += travelled*Math.PI*2/1.25;
       const swing = Math.sin(this.phase)*.48;
@@ -70,7 +89,7 @@ export class Puppet {
       // An animated layer (such as dance) needs a new frame even while the avatar stands still.
       if([...this.layers.values()].some(layer => layer.animated)) return true;
     }
-    return travelled > .0005 || this.moving;
+    return snap || travelled > .0005 || this.moving;
   }
   dispose() {
     this.object.removeFromParent(); this.label.remove();
@@ -84,7 +103,7 @@ export class Players {
     this.group = new THREE.Group(); this.group.name = 'remote-players';
     scene.add(this.group);
     this.template = template; this.overlay = overlay; this.list = new Map();
-    this.matrix = new THREE.Matrix4(); this.offset = new THREE.Matrix4(); this.projected = new THREE.Vector3();
+    this.goal = new THREE.Vector3(); this.projected = new THREE.Vector3();
   }
   add(player) {
     this.remove(player.id);
@@ -95,10 +114,15 @@ export class Players {
   get(id) {return this.list.get(id);}
   remove(id) {this.list.get(id)?.dispose(); this.list.delete(id);}
   clear() {for(const id of [...this.list.keys()]) this.remove(id);}
-  step(dt) {let changed = false; for(const puppet of this.list.values()) changed = puppet.step(dt,this.matrix,this.offset) || changed; return changed;}
+  step(dt,indoors) {
+    let changed = false;
+    for(const puppet of this.list.values()) changed = puppet.step(dt,indoors,this.goal) || changed;
+    return changed;
+  }
   /** Name labels above each remote avatar, in viewport pixels. */
   place(camera,width,height) {
     for(const puppet of this.list.values()) {
+      if(!puppet.object.visible) continue;
       puppet.object.getWorldPosition(this.projected); this.projected.y += 1.7*puppet.object.scale.y; this.projected.project(camera);
       const x = (this.projected.x*.5+.5)*width, y = (-this.projected.y*.5+.5)*height;
       puppet.label.style.left = `${x}px`; puppet.label.style.top = `${y-12}px`;

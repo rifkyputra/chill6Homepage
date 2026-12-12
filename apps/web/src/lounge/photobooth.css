@@ -1,0 +1,43 @@
+.photobooth {
+  width: 500px;
+  max-width: calc(100% - 24px);
+  max-height: calc(100svh - 32px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: clamp(16px, 4vw, 24px);
+  border: 1px solid #84957888;
+  border-radius: var(--radius);
+  background: #202b23f5;
+  color: var(--paper);
+  box-shadow: 0 24px 80px #15221855;
+  backdrop-filter: blur(24px);
+}
+.photobooth::backdrop {background: #13291b88}
+.photo-heading, .photo-actions {display: flex; align-items: center; gap: 12px}
+.photo-heading {justify-content: space-between; margin-bottom: 16px}
+.photo-heading h2 {margin: 4px 0 0; font-size: 22px; letter-spacing: -.6px; font-weight: 650}
+.photobooth img {
+  display: block;
+  width: 100%;
+  max-height: 46svh;
+  object-fit: contain;
+  background: var(--ink);
+  border-radius: 10px;
+}
+.photo-actions {flex-wrap: wrap}
+.photo-actions > * {flex: 1 0 max-content}
+.photobooth form {margin-top: 16px; font-size: 13px}
+.photobooth select {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 6px;
+  padding: 8px;
+  border-radius: 8px;
+  border: 1px solid var(--edge);
+  background: var(--ink);
+  color: var(--paper);
+  font: inherit;
+  font-size: 16px;
+}
+.photobooth select:focus-visible {outline: 2px solid var(--sun); outline-offset: 2px}
+.photobooth [role=status] {margin: 12px 0 0; font-size: 12px; line-height: 1.5; color: var(--muted); overflow-wrap: anywhere}

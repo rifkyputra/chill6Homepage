@@ -15,6 +15,12 @@ export function typeOf(object) {
 export function tag(scene) {
   const targets = [];
   scene.traverse(object => {
+    // Old snapshots and the default model use an unnamed mesh. Keep its shared UUID.
+    if(!object.name && object.isMesh && object.material.name === 'door') {
+      for(let parent=object.parent;parent;parent=parent.parent) {
+        if(parent.name === 'cabin') {object.name = 'cabin-door'; break;}
+      }
+    }
     const type = typeOf(object);
     if(type) targets.push({type,id:`${type}:${object.uuid}`,object});
   });

@@ -23,15 +23,20 @@ export class Room {
   constructor(owner,{onMessage,onStatus}) {
     this.owner = owner; this.onMessage = onMessage; this.onStatus = onStatus;
     this.socket = null; this.closed = false; this.retry = 0; this.timer = 0; this.failures = 0;
-    this.lastPresence = 0; this.sentPresence = '';
+    this.lastPresence = -Infinity;
   }
   connect(hello) {
     this.hello = hello; this.reason = undefined;
+    this.resetPresence();
     const url = `${apiBase.replace(/^http/,'ws')}/v1/lounge/islands/${encodeURIComponent(this.owner)}/room`;
     const socket = this.socket = new WebSocket(url);
     this.onStatus('connecting');
-    socket.onopen = () => {this.retry = 0; this.failures = 0; socket.opened = true; this.send(hello); this.onStatus('open');};
+    socket.onopen = () => {
+      if(this.socket !== socket) return;
+      this.retry = 0; this.failures = 0; socket.opened = true; this.send(hello); this.onStatus('open');
+    };
     socket.onmessage = event => {
+      if(this.socket !== socket) return;
       let message; try {message = JSON.parse(event.data);} catch {return;}
       if(message?.t === 'bye') this.reason = message.reason;
       this.onMessage(message);
@@ -51,6 +56,8 @@ export class Room {
     if(this.socket?.readyState !== WebSocket.OPEN) return false;
     this.socket.send(JSON.stringify(message)); return true;
   }
+  // Coordinates can coincide across scenes. Force a fresh report without bypassing the worker's rate limit.
+  resetPresence() {this.sentPresence = '';}
   /** Position updates: only when changed, and at most `perSecond` times a second. */
   presence(p,yaw,moving,perSecond) {
     const now = performance.now(), key = `${p.map(v => v.toFixed(2))}|${yaw.toFixed(2)}|${moving}`;

@@ -112,9 +112,10 @@ export class AvatarWalker {
     this.dismount();this.stop(false);this.scene.updateMatrixWorld(true);
     this.surfaces=[];this.obstacles=[];this.water=[];this.bridges=[];this.edges=new Map();
     const radius=this.settings.radius;
-    const ground=this.scene.getObjectByName('terrain-grass');
-    this.boundary=ground;
-    this.bounds=new THREE.Box3().setFromObject(ground);
+    this.planned=null;
+    this.boundary=this.scene.getObjectByName('terrain-grass');
+    // A rectangular room needs only the bounds check, not the island's cliff probes.
+    this.bounds=new THREE.Box3().setFromObject(this.boundary ?? this.scene.getObjectByName('house-floor'));
     const addObstacle=object=>{
       if(!visible(object))return;
       const bounds=new THREE.Box3().setFromObject(object).expandByScalar(radius);
@@ -124,11 +125,12 @@ export class AvatarWalker {
       if(!visible(object))return;
       if(object.isMesh) {
         const material=object.material.name;
-        if((object.parent?.name==='island'&&['grass','grass-light','grass-dark'].includes(material))||parentNamed(object,'terrain-grass')||parentNamed(object,'paths')||(parentNamed(object,'cabin')&&material==='path')) {
+        const building=parentNamed(object,'cabin')||parentNamed(object,'house');
+        if((object.parent?.name==='island'&&['grass','grass-light','grass-dark'].includes(material))||parentNamed(object,'terrain-grass')||parentNamed(object,'paths')||(building&&material==='path')) {
           object.geometry.computeBoundingBox();
           this.surfaces.push(object);
         }
-        if(parentNamed(object,'cabin')&&material==='wall')addObstacle(object);
+        if(building&&material==='wall')addObstacle(object);
         if(object.name==='pond-surface'||object.name==='stream')this.water.push(object);
         if(object.parent?.name==='shrubs'||object.parent?.name==='garden-rocks')addObstacle(object);
       }
@@ -163,18 +165,18 @@ export class AvatarWalker {
     this.position.y=height+this.settings.floorOffset;
     this.avatar.position.copy(this.avatar.parent.worldToLocal(this.position));this.baseY=this.avatar.position.y;
   }
-  heightAt(x,z) {
+  heightAt(x,z,material) {
     const radius=this.settings.radius;
     if(x<this.bounds.min.x+radius||x>this.bounds.max.x-radius||z<this.bounds.min.z+radius||z>this.bounds.max.z-radius)return NaN;
     for(const b of this.obstacles)if(x>b.min.x&&x<b.max.x&&z>b.min.z&&z<b.max.z)return NaN;
     // Four footprint probes prevent the body from crossing the actual irregular cliff edge.
-    for(const [dx,dz] of [[radius,0],[-radius,0],[0,radius],[0,-radius]]) {
+    if(this.boundary)for(const [dx,dz] of [[radius,0],[-radius,0],[0,radius],[0,-radius]]) {
       this.ray.ray.origin.set(x+dx,10,z+dz);
       if(!this.ray.intersectObject(this.boundary,true).length)return NaN;
     }
     this.ray.ray.origin.set(x,10,z);
     const floor=this.ray.intersectObjects(this.surfaces,false).find(hit=>hit.face.normal.y>.45);
-    if(!floor)return NaN;
+    if(!floor||(material&&floor.object.material.name!==material))return NaN;
     let height=floor.point.y,bridged=false;
     for(const bridge of this.bridges) {
       this.local.set(x,height,z).applyMatrix4(bridge.inverse);const b=bridge.bounds;
@@ -239,12 +241,15 @@ export class AvatarWalker {
     }
     return null;
   }
-  goTo(point,then=null) {
-    const height=this.heightAt(point.x,point.z);
-    if(!Number.isFinite(height)){this.onReject('Pilih tanah kosong untuk berjalan.');return false;}
-    this.dismount();this.avatar.getWorldPosition(this.position);
+  // Preview an approach without starting a walk or getting up from a seat. Reuse
+  // the checked route in goTo only while both endpoints and the grid are unchanged.
+  routeTo(point,height) {
+    if(this.ride)this.avatar.parent.localToWorld(this.position.copy(this.ride.stand));
+    else this.avatar.getWorldPosition(this.position);
+    const {x,z}=this.position,plan=this.planned;
+    if(plan&&plan.x===x&&plan.z===z&&plan.goal.x===point.x&&plan.goal.z===point.z)return plan.route;
     const start=this.nearest(this.position.x,this.position.z,.55,true),end=this.nearest(point.x,point.z,.55,true);
-    if(start<0||end<0)return false;
+    if(start<0||end<0)return null;
     // Search the cheap grid, then check only the found route exactly. Blocked edges are remembered and the search repeats,
     // so a click costs a few dozen segment checks instead of one per explored edge.
     let cells=this.search(start,end);
@@ -254,13 +259,23 @@ export class AvatarWalker {
       if(clear)break;
       cells=attempt<59?this.search(start,end):null;
     }
-    if(!cells){this.onReject('Belum ada jalur aman ke titik itu.');return false;}
+    if(!cells)return null;
     const route=cells.map(i=>this.point(i));
     route.push(new THREE.Vector3(point.x,height,point.z));
     // Skip the snapped grid cells at either end when the straight line is clear: they can lie behind the avatar or past the goal.
     if(route.length>1&&this.segmentClear(this.position.x,this.position.z,route[1].x,route[1].z))route.shift();
     const last=route.length-1;
     if(last>1&&this.segmentClear(route[last-2].x,route[last-2].z,route[last].x,route[last].z))route.splice(last-1,1);
+    this.planned={x,z,route,goal:route[route.length-1]};
+    return route;
+  }
+  goTo(point,then=null) {
+    const height=this.heightAt(point.x,point.z);
+    if(!Number.isFinite(height)){this.onReject('Pilih tanah kosong untuk berjalan.');return false;}
+    this.dismount();
+    const route=this.routeTo(point,height);
+    if(!route){this.onReject('Belum ada jalur aman ke titik itu.');return false;}
+    this.planned=null;
     this.keys.clear();this.route=route;this.goal=route[route.length-1].clone();this.moving=true;this.arrive=then;
     return true;
   }

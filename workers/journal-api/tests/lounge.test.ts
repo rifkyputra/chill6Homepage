@@ -653,13 +653,21 @@ describe("room", () => {
     );
   });
 
-  test("sixth_player_is_turned_away_full", async () => {
+  test("five_members_can_enter_one_door_and_the_sixth_is_refused_at_admission", async () => {
     const owner = await user();
-    const guests = await Promise.all(Array.from({ length: rules.limits.players }, () => user()));
+    const guests = await Promise.all(Array.from({ length: 5 }, () => user()));
     await room(owner, ...guests);
     const { client: host } = await join(owner, owner);
     const clients = [host];
-    for (const guest of guests.slice(0, rules.limits.players - 1)) clients.push((await join(guest, owner)).client);
+    for (const guest of guests.slice(0, -1)) clients.push((await join(guest, owner)).client);
+    const target = `door:${crypto.randomUUID()}`;
+    const members = [owner, ...guests.slice(0, -1)];
+    for (const [index, client] of clients.entries()) {
+      client.send({ t: "act", action: "enter", target });
+      const grant = await host.next("objects");
+      expect(grant.target).toBe(target);
+      expect(grant.occupants.sort()).toEqual(members.slice(0, index + 1).map((member) => member.id).sort());
+    }
     const extra = await connect(guests.at(-1)!, owner);
     expect(await extra.next("bye")).toEqual({ t: "bye", reason: "full" });
     expect((await extra.closed).code).toBe(1000);
@@ -667,6 +675,9 @@ describe("room", () => {
     await host.next("leave");
     const { welcome } = await join(guests.at(-1)!, owner);
     expect(welcome.players).toHaveLength(rules.limits.players);
+    expect(welcome.objects[target].occupants.sort()).toEqual(
+      members.filter((member) => member !== guests[0]).map((member) => member.id).sort(),
+    );
     // A full room still lets an already connected user replace their own socket.
     expect((await join(owner, owner)).welcome.players).toHaveLength(rules.limits.players);
     expect(await host.next("bye")).toEqual({ t: "bye", reason: "replaced" });
