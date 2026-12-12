@@ -51,6 +51,8 @@ The **Momen** button opens a Lounge sheet, separate from the 3D objects. Save a
 sentence (up to 140 Unicode code points) with the existing Jurnal session; an
 unexpired own moment opens the window to the visited island's sentences.
 Without one, the composer stays available with “Taruh momen dulu”.
+Pending saves survive closing/reopening the sheet: the composer stays editable,
+newer drafts are preserved, and another save waits until the current one completes.
 **Nyalakan bunyi** alone requests notification permission and registers web push;
 the first visit never prompts. A ring opens `https://chill6.space/lounge`.
 The push handlers ship as `push-sw.js`, imported by the existing Workbox worker.

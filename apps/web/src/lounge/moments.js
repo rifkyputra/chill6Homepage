@@ -1,24 +1,24 @@
 // DOM-only view: no session, clock, network, or permission requests during rendering.
-export function momentView(state, {onSave, onEnable} = {}) {
+export function momentView(state, {onSave, onEnable, onDraft} = {}) {
   const root = document.createElement('section');
   const form = document.createElement('form'), label = document.createElement('label');
   const input = document.createElement('textarea'), save = document.createElement('button');
   label.textContent = 'Momen hari ini';
   input.name = 'text'; input.rows = 3; input.required = true;
+  input.value = state.draft ?? '';
   input.placeholder = 'Satu kalimat dari harimu…';
   label.append(input);
   save.type = 'submit'; save.className = 'primary'; save.textContent = 'Taruh momen';
+  save.disabled = Boolean(state.saving);
   form.append(label, save);
-  form.onsubmit = async event => {
+  form.onsubmit = event => {
     event.preventDefault();
     const text = input.value.trim();
     if(!text || save.disabled) return;
     if(Array.from(text).length > 140) {input.setCustomValidity('Maksimal 140 karakter.'); input.reportValidity(); return;}
-    input.disabled = save.disabled = true;
-    try {if(await onSave?.(text) !== false) input.value = '';}
-    finally {input.disabled = save.disabled = false;}
+    return onSave?.(text);
   };
-  input.oninput = () => input.setCustomValidity('');
+  input.oninput = () => {input.setCustomValidity(''); onDraft?.(input.value);};
   root.append(form);
   if(!state.windowOpen) {
     const closed = document.createElement('p'); closed.textContent = 'Taruh momen dulu'; root.append(closed);
@@ -46,16 +46,14 @@ export function createMoments(dialog, {json}) {
   const content = dialog.querySelector('#moments-content'), status = dialog.querySelector('#moments-status');
   const login = dialog.querySelector('#moments-login');
   const supported = 'Notification' in globalThis && 'serviceWorker' in navigator && 'PushManager' in globalThis;
-  const state = {windowOpen:false, own:[], island:[], permission:supported ? Notification.permission : 'unsupported'};
-  let viewer = null, owner = null, revision = 0, expiryTimer = 0;
+  const state = {windowOpen:false, own:[], island:[], permission:supported ? Notification.permission : 'unsupported', draft:'', saving:false};
+  let viewer = null, owner = null, revision = 0, expiryTimer = 0, draftVersion = 0;
   const living = items => items.filter(moment => moment.expiresAt > Date.now());
   function render() {
     clearTimeout(expiryTimer);
     state.own = living(state.own); state.island = living(state.island);
     state.windowOpen = state.own.length > 0;
-    const draft = content.querySelector('textarea')?.value ?? '';
-    content.replaceChildren(momentView(state, {onSave, onEnable}));
-    content.querySelector('textarea').value = draft;
+    content.replaceChildren(momentView(state, {onSave, onEnable, onDraft(value) {state.draft = value; draftVersion++;}}));
     login.hidden = Boolean(viewer);
     const expires = [...state.own, ...state.island].map(moment => moment.expiresAt);
     if(expires.length) expiryTimer = setTimeout(render, Math.max(1, Math.min(...expires) - Date.now()));
@@ -75,13 +73,18 @@ export function createMoments(dialog, {json}) {
     } catch(error) {if(request === revision) {status.textContent = error.message; render();}}
   }
   async function onSave(text) {
+    if(state.saving) return false;
     if(!viewer) {status.textContent = 'Masuk di Jurnal dulu.'; return false;}
+    // Editing away and back to the same text still creates a newer draft.
+    const submittedVersion = draftVersion;
+    state.saving = true; render();
     try {
       await json('/v1/moments/today', {method:'PUT', body:{text}});
-      content.querySelector('textarea').value = '';
+      if(draftVersion === submittedVersion) state.draft = '';
       await load(viewer, owner); status.textContent = 'Momen tersimpan.';
       return true;
     } catch(error) {status.textContent = error.message; return false;}
+    finally {state.saving = false; render();}
   }
   async function onEnable() {
     if(!viewer) {status.textContent = 'Masuk di Jurnal dulu.'; return;}
