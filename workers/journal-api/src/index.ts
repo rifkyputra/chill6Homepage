@@ -10,6 +10,7 @@ import { entryRoutes } from "./entries/routes";
 import { mediaRoutes } from "./media/routes";
 import { cleanupMedia } from "./media/cleanup";
 import { loungeRoutes } from "./lounge/routes";
+import { momentRoutes } from "./moments/routes";
 
 export { IslandRoom } from "./lounge/room";
 
@@ -129,6 +130,7 @@ app.route("/", journalRoutes);
 app.route("/", entryRoutes);
 app.route("/", mediaRoutes);
 app.route("/", loungeRoutes);
+app.route("/", momentRoutes);
 app.notFound((c) =>
   c.json(
     {

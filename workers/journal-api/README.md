@@ -12,6 +12,7 @@ Product/privacy contract: [approved design](../../docs/superpowers/specs/2026-12
 - `media`: entry-owned images, upload claims, authorized streaming and recoverable cleanup. R2 keys never leave the backend.
 - `preferences`: viewer theme, independent of authored document style.
 - `lounge`: island guest lists, private island snapshots and the `IslandRoom` Durable Object (one per owner, hibernating WebSockets). Every interactable, action, effect and limit comes from [`shared/lounge-rules.json`](../../shared/lounge-rules.json), imported at build time; the server only knows the generic effects. Contract: [Lounge multiplayer design](../../docs/superpowers/specs/2026-12-09-lounge-multiplayer-design.md).
+- `moments`: owner-only, 72-hour text moments; same-Jakarta-day replacement keeps the original lifetime. Photos are not ready; no queue or room notifications.
 - `http`: bounded input, exact-origin CORS, errors and shared D1 abuse counters. No generic repository or remote-service abstraction.
 
 Authorization is present in the final SQL statement, not only an earlier lookup. Multi-statement invitation acceptance uses a D1 batch: a constraint failure rolls back; the immediate membership insert is also guarded by `changes()=1` because a zero-row UPDATE is not an error.
@@ -77,6 +78,9 @@ JSON is at most 300 KiB before parsing; auth bodies at most 32 KiB. Unknown JSON
 | PUT | `/v1/lounge/island` | `Content-Type: application/gzip` body; at most 1 MiB compressed and 6 MiB inflated (413), UTF-8 JSON object with `format:"chill6.lounge"` (else 400); returns `{updatedAt,byteSize}` |
 | GET | `/v1/lounge/islands/:owner` | The owner's gzip snapshot as stored (`application/gzip`), for the owner or a current guest; otherwise or without a snapshot 404 |
 | GET | `/v1/lounge/islands/:owner/room` | WebSocket upgrade: exact `Origin` (403), session (401), owner or current guest (404), `Upgrade: websocket` (426) |
+| PUT | `/v1/moments/today` | Strict `{text?,mediaId?}`; trimmed text 1–140 Unicode code points; 201 create, 200 replace; non-null UUID `mediaId` returns 409 `MEDIA_NOT_READY` |
+| GET | `/v1/moments` | Your unexpired moments `{items:MomentView[]}`, oldest first |
+| DELETE | `/v1/moments/:id` | Deletes only your own moment; repeatable, 204; no notifications |
 
 Create book/entry IDs are client UUIDs. A retry returns the existing permitted resource without overwriting it (200 instead of 201); another user's or tombstoned ID is a generic conflict. A personal-book create with a different new ID returns the existing live personal book.
 
@@ -103,6 +107,15 @@ Room capacity is 6 people including the owner (`limits.players`); a seventh rece
 Client → room: `hello {look:{gender:"male"|"female",outfit:"#rrggbb",skin:"#rrggbb",hat:boolean}}` (first and only once), `presence {p:[x,y,z],yaw,moving}` (finite, within ±100, at most `presencePerSecond` per second), `act {action,target?,value?}`, `release {}`, `chat {text}` (trimmed, 1–`chatLength` code points, one per second). Room → client: `welcome {you,owner,players:[{id,username,role,look,presence,state,occupying}],objects:{[target]:{occupants,state}},chat:[{id,username,text,at}]}`, `join {player}`, `leave {id}`, `presence {id,p,yaw,moving}` (to others), `player {id,state}`, `emote {id,action,target}`, `objects {target,occupants,state}`, `chat {id,username,text,at}`, `denied {action,target,reason:"full"|"forbidden"|"invalid"}` (to the actor) and `bye {reason}` before a close: `full` (more than `limits.players` users), `replaced` (same user connected again), `removed` (guest removed) or `abuse` (close code 1008). Ids are user ids; `owner` is the owner's username.
 
 `act` resolves the action and the `<type>:<objectUuid>` target through the registry. Effects: `presence` sets the action's `field` on your player to a key of `values`; `emote` is relayed to everyone and never kept; `occupy` claims one of the type's `slots` (one slot per player, released by `release`, another occupy, leaving or replacement); `state` sets a field declared in the type's `state` with action `type` `boolean`, `enum` (`values`) or `number` (`min`/`max`), allowed for `who:"owner"` or `"guest"` (anyone in the room). Only `persist:true` state is written to the room's SQLite storage; other state, chat (last `chatHistory` lines) and rate meters are memory only and are cleared when the room empties. `local` and unknown actions are `invalid`. Distinct targets with state or occupants are capped at `limits.objects` (`full`). Acts and releases are limited to 10 per second per user. Malformed, oversized, binary, early or over-rate messages are dropped; more than 20 drops in 10 seconds closes the socket.
+
+## Moments
+
+Migration `0009_moments.sql` stores moment id, owner, text, nullable media id and creation/update/expiry timestamps. `MomentView` exposes `{id,createdAt,expiresAt,text,mediaId}`; timestamps are epoch milliseconds. Text is required while photos are unavailable. Non-null photo ids are rejected without changing saved content or storing media.
+
+“Today” is an unexpired row whose creation date in `Asia/Jakarta` equals the current Jakarta date. Selection and save are one atomic SQL statement, including under concurrent requests; replacement changes content and `updated_at` only. Expiry is exactly 259200000 ms (72 hours) after creation, never extended by replacement. There is no unique date constraint: deleting and saving again, or saving after expiry, creates a new id and lifetime.
+
+Lists filter expiry at read time and sort by creation timestamp then id ascending; they return `{items}` without pagination. Deletes are owner-scoped and idempotent. This task has no media uploads, queue, ring, push sink or physical expiry cleanup.
+
 
 ## Document V1
 

@@ -1,0 +1,36 @@
+import { Hono, type Context } from "hono";
+import { z } from "zod";
+import type { AppEnv, RequestContext } from "../env";
+import { invalid } from "../http/errors";
+import { readJson } from "../http/input";
+import * as service from "./service";
+
+export const momentRoutes = new Hono<AppEnv>();
+const saveSchema = z.object({
+  text: z.string().nullable().optional(),
+  mediaId: z.uuid().nullable().optional(),
+}).strict();
+const idSchema = z.uuid();
+
+function context(c: Context<AppEnv>): RequestContext {
+  return { db: c.env.DB, actor: c.get("actor"), now: Date.now() };
+}
+
+momentRoutes.put("/v1/moments/today", async (c) => {
+  const parsed = saveSchema.safeParse(await readJson(c.req.raw));
+  if (!parsed.success) invalid();
+  const result = await service.saveToday(context(c), {
+    text: parsed.data.text ?? null,
+    mediaId: parsed.data.mediaId ?? null,
+  });
+  return c.json(result.moment, result.created ? 201 : 200);
+});
+momentRoutes.get("/v1/moments", async (c) =>
+  c.json({ items: await service.listOwn(context(c)) }),
+);
+momentRoutes.delete("/v1/moments/:id", async (c) => {
+  const parsed = idSchema.safeParse(c.req.param("id"));
+  if (!parsed.success) invalid();
+  await service.deleteMoment(context(c), parsed.data);
+  return c.body(null, 204);
+});
