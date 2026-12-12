@@ -4,6 +4,7 @@ import type { AppEnv, RequestContext } from "../env";
 import { invalid } from "../http/errors";
 import { readJson } from "../http/input";
 import * as service from "./service";
+import * as media from "./media";
 
 export const momentRoutes = new Hono<AppEnv>();
 const saveSchema = z.object({
@@ -11,11 +12,26 @@ const saveSchema = z.object({
   mediaId: z.uuid().nullable().optional(),
 }).strict();
 const idSchema = z.uuid();
+const emptyReservation = z.object({}).strict();
 
 function context(c: Context<AppEnv>): RequestContext {
   return { db: c.env.DB, actor: c.get("actor"), now: Date.now() };
 }
 
+
+momentRoutes.post("/v1/moments/media", async (c) => {
+  const body = await readJson(c.req.raw, true);
+  if (body !== undefined) emptyReservation.parse(body);
+  return c.json(await media.reservePhoto(context(c)), 201);
+});
+momentRoutes.put("/v1/moments/media/:id/content", async (c) => {
+  const id = idSchema.parse(c.req.param("id"));
+  return c.json(await media.uploadPhoto(context(c), id, c.req.raw, c.env.MEDIA));
+});
+momentRoutes.on(["GET", "HEAD"], "/v1/moments/media/:id/content", async (c) => {
+  const id = idSchema.parse(c.req.param("id"));
+  return media.readPhoto(context(c), id, c.req.raw, c.env.MEDIA);
+});
 momentRoutes.put("/v1/moments/today", async (c) => {
   const parsed = saveSchema.safeParse(await readJson(c.req.raw));
   if (!parsed.success) invalid();

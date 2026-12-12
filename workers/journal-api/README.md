@@ -12,7 +12,7 @@ Product/privacy contract: [approved design](../../docs/superpowers/specs/2026-12
 - `media`: entry-owned images, upload claims, authorized streaming and recoverable cleanup. R2 keys never leave the backend.
 - `preferences`: viewer theme, independent of authored document style.
 - `lounge`: island guest lists, private island snapshots and the `IslandRoom` Durable Object (one per owner, hibernating WebSockets). Every interactable, action, effect and limit comes from [`shared/lounge-rules.json`](../../shared/lounge-rules.json), imported at build time; the server only knows the generic effects. Contract: [Lounge multiplayer design](../../docs/superpowers/specs/2026-12-09-lounge-multiplayer-design.md).
-- `moments`: owner-only, 72-hour text moments; same-Jakarta-day replacement keeps the original lifetime. Photos are not ready; no queue or room notifications.
+- `moments`: owner-only, 72-hour text/photo moments and private photo uploads; same-Jakarta-day replacement keeps the original lifetime. No queue or room notifications.
 - `http`: bounded input, exact-origin CORS, errors and shared D1 abuse counters. No generic repository or remote-service abstraction.
 
 Authorization is present in the final SQL statement, not only an earlier lookup. Multi-statement invitation acceptance uses a D1 batch: a constraint failure rolls back; the immediate membership insert is also guarded by `changes()=1` because a zero-row UPDATE is not an error.
@@ -78,9 +78,12 @@ JSON is at most 300 KiB before parsing; auth bodies at most 32 KiB. Unknown JSON
 | PUT | `/v1/lounge/island` | `Content-Type: application/gzip` body; at most 1 MiB compressed and 6 MiB inflated (413), UTF-8 JSON object with `format:"chill6.lounge"` (else 400); returns `{updatedAt,byteSize}` |
 | GET | `/v1/lounge/islands/:owner` | The owner's gzip snapshot as stored (`application/gzip`), for the owner or a current guest; otherwise or without a snapshot 404 |
 | GET | `/v1/lounge/islands/:owner/room` | WebSocket upgrade: exact `Origin` (403), session (401), owner or current guest (404), `Upgrade: websocket` (426) |
-| PUT | `/v1/moments/today` | Strict `{text?,mediaId?}`; trimmed text 1–140 Unicode code points; 201 create, 200 replace; non-null UUID `mediaId` returns 409 `MEDIA_NOT_READY` |
+| PUT | `/v1/moments/today` | Strict `{text?,mediaId?}`; requires trimmed text (1–140 Unicode code points) or a ready own photo; 201 create, 200 replace; missing, expired or not-ready photo returns 409 `MEDIA_NOT_READY` |
 | GET | `/v1/moments` | Your unexpired moments `{items:MomentView[]}`, oldest first |
 | DELETE | `/v1/moments/:id` | Deletes only your own moment; repeatable, 204; no notifications |
+| POST | `/v1/moments/media` | Empty body or strict `{}`; reserves a private photo, 201 `{id,expiresAt}` |
+| PUT | `/v1/moments/media/:id/content` | JPEG/PNG/WebP bytes, matching Content-Type, at most 10 MiB; returns `{id,state:"ready",mime,byteSize}`; invalid image 400, too large 413, foreign/missing slot 404, unavailable own slot 409 |
+| GET / HEAD | `/v1/moments/media/:id/content` | Ready, unexpired photo bytes/metadata for the owner only; otherwise 404 |
 
 Create book/entry IDs are client UUIDs. A retry returns the existing permitted resource without overwriting it (200 instead of 201); another user's or tombstoned ID is a generic conflict. A personal-book create with a different new ID returns the existing live personal book.
 
@@ -110,13 +113,15 @@ Client → room: `hello {look:{gender:"male"|"female",outfit:"#rrggbb",skin:"#rr
 
 ## Moments
 
-Migration `0009_moments.sql` stores moment id, owner, text, nullable media id and creation/update/expiry timestamps. `MomentView` exposes `{id,createdAt,expiresAt,text,mediaId}`; timestamps are epoch milliseconds. Text is required while photos are unavailable. Non-null photo ids are rejected without changing saved content or storing media.
+Migration `0009_moments.sql` stores moment id, owner, text, nullable media id and creation/update/expiry timestamps, plus separate owner-scoped `moment_media` reservations. `MomentView` exposes `{id,createdAt,expiresAt,text,mediaId}`; timestamps are epoch milliseconds. Either nonblank text or a ready own photo is required; both are allowed. Missing, foreign, expired or not-ready photo ids return 409 `MEDIA_NOT_READY` without changing saved content.
 
 Text validation counts 1–140 Unicode code points after JavaScript trimming, including U+0000. The service enforces this length bound; SQL checks only for nonblank text, without SQLite `length(TEXT)`, which stops at the first U+0000.
 
 “Today” is an unexpired row whose creation date in `Asia/Jakarta` equals the current Jakarta date. Selection and save are one atomic SQL statement, including under concurrent requests; replacement changes content and `updated_at` only. Expiry is exactly 259200000 ms (72 hours) after creation, never extended by replacement. There is no unique date constraint: deleting and saving again, or saving after expiry, creates a new id and lifetime.
 
-Lists filter expiry at read time and sort by creation timestamp then id ascending; they return `{items}` without pagination. Deletes are owner-scoped and idempotent. This task has no media uploads, queue, ring, push sink or physical expiry cleanup.
+Photo reservations expire after 259200000 ms. Uploads use the shared `readImage` validator and its 10 MiB limit; only complete JPEG, PNG and WebP containers with matching Content-Type are accepted. Upload claims prevent concurrent overwrites and ready photos are immutable. Private R2 keys are `moments/{ownerId}/{mediaId}` and never appear in API responses. Moment photos do not create journal `media_assets` or use the journal upload endpoint. Attaching a photo atomically extends its availability to cover the moment's original expiry if needed, without extending the moment itself.
+
+Lists filter expiry at read time and sort by creation timestamp then id ascending; they return `{items}` without pagination. Deletes are owner-scoped and idempotent. Photo reads are owner-only, including HEAD, and filter media expiry at read time. All routes inherit session authentication, mutation Origin checks and private no-store headers. There is no queue, ring, push sink or physical expiry cleanup.
 
 
 ## Document V1

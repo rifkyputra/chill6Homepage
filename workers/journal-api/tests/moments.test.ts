@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { jakartaDate } from "../src/moments/day";
 import type { MomentView } from "../src/moments/types";
-import { runtime, type Runtime, type TestUser } from "./helpers/runtime";
+import { MAX_IMAGE_BYTES } from "../src/media/images";
+import { runtime, origin, type Runtime, type TestUser } from "./helpers/runtime";
 
 let rt: Runtime;
 beforeAll(async () => {
@@ -17,6 +18,23 @@ async function list(owner: TestUser) {
   const response = await rt.request("/v1/moments", owner.cookie);
   expect(response.status).toBe(200);
   return response.json<{ items: MomentView[] }>();
+}
+
+const png = Uint8Array.from(Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aXuoAAAAASUVORK5CYII=",
+  "base64",
+));
+async function reservePhoto(owner: TestUser) {
+  const response = await rt.request("/v1/moments/media", owner.cookie, "POST", {});
+  expect(response.status).toBe(201);
+  return response.json<{ id: string; expiresAt: number }>();
+}
+function uploadPhoto(owner: TestUser, id: string, bytes: Uint8Array = png, type = "image/png") {
+  return rt.mf.dispatchFetch(`http://localhost/v1/moments/media/${id}/content`, {
+    method: "PUT",
+    headers: { Origin: origin, Cookie: owner.cookie, "Content-Type": type },
+    body: bytes,
+  });
 }
 
 const life = 259200000;
@@ -86,6 +104,92 @@ describe("moments", () => {
     expect(await list(owner)).toEqual({ items: [moment] });
   });
 
+  test("a ready photo alone saves and streams privately from its moment object key", async () => {
+    const owner = await user(), other = await user();
+    const reserved = await reservePhoto(owner);
+    expect((await save(owner, { mediaId: reserved.id })).status).toBe(409);
+    expect((await uploadPhoto(other, reserved.id)).status).toBe(404);
+    const uploaded = await uploadPhoto(owner, reserved.id);
+    expect(uploaded.status).toBe(200);
+    expect(await uploaded.json()).toEqual({
+      id: reserved.id, state: "ready", mime: "image/png", byteSize: png.byteLength,
+    });
+    expect((await uploadPhoto(owner, reserved.id)).status).toBe(409);
+    const response = await save(owner, { mediaId: reserved.id });
+    expect(response.status).toBe(201);
+    const moment = await response.json<MomentView>();
+    expect(moment.text).toBeNull();
+    expect(moment.mediaId).toBe(reserved.id);
+    expect(moment.expiresAt - moment.createdAt).toBe(life);
+    expect(await list(owner)).toEqual({ items: [moment] });
+    expect((await save(other, { mediaId: reserved.id })).status).toBe(409);
+    for (const method of ["GET", "HEAD"]) {
+      const path = `/v1/moments/media/${reserved.id}/content`;
+      expect((await rt.request(path, other.cookie, method)).status).toBe(404);
+      expect((await rt.request(path, undefined, method)).status).toBe(401);
+      const content = await rt.request(path, owner.cookie, method);
+      expect(content.status).toBe(200);
+      expect(content.headers.get("Content-Type")).toBe("image/png");
+      expect(content.headers.get("Content-Length")).toBe(String(png.byteLength));
+      expect(content.headers.get("Cache-Control")).toContain("no-store");
+      expect(new Uint8Array(await content.arrayBuffer())).toEqual(method === "HEAD" ? new Uint8Array() : png);
+    }
+    const bucket = await rt.mf.getR2Bucket("MEDIA");
+    const object = await bucket.get(`moments/${owner.id}/${reserved.id}`);
+    expect(object).not.toBeNull();
+    expect(new Uint8Array(await object!.arrayBuffer())).toEqual(png);
+    expect(await rt.db.prepare("SELECT id FROM media_assets WHERE id=?").bind(reserved.id).first()).toBeNull();
+    expect((await rt.request(`/v1/media/${reserved.id}/content`, owner.cookie)).status).toBe(404);
+  });
+
+  test("rejects non-images and 11 MiB uploads without making them attachable", async () => {
+    const owner = await user();
+    for (const [bytes, type, status] of [
+      [new TextEncoder().encode("not an image"), "image/png", 400],
+      [new Uint8Array(MAX_IMAGE_BYTES + 1024 * 1024), "image/png", 413],
+      [png, "image/jpeg", 400],
+    ] as const) {
+      const { id } = await reservePhoto(owner);
+      expect((await uploadPhoto(owner, id, bytes, type)).status).toBe(status);
+      const response = await save(owner, { mediaId: id });
+      expect(response.status).toBe(409);
+      expect((await response.json<{ error: { code: string } }>()).error.code).toBe("MEDIA_NOT_READY");
+      expect((await rt.request(`/v1/moments/media/${id}/content`, owner.cookie)).status).toBe(404);
+      expect(await (await rt.mf.getR2Bucket("MEDIA")).get(`moments/${owner.id}/${id}`)).toBeNull();
+    }
+    expect(await list(owner)).toEqual({ items: [] });
+  });
+
+  test("replaces a photo without sliding the original moment lifetime", async () => {
+    const owner = await user();
+    const firstPhoto = await reservePhoto(owner);
+    expect((await uploadPhoto(owner, firstPhoto.id)).status).toBe(200);
+    const first = await (await save(owner, { text: "first", mediaId: firstPhoto.id })).json<MomentView>();
+    const secondPhoto = await reservePhoto(owner);
+    expect((await uploadPhoto(owner, secondPhoto.id)).status).toBe(200);
+    const replacement = await save(owner, { mediaId: secondPhoto.id });
+    expect(replacement.status).toBe(200);
+    const next = { ...first, text: null, mediaId: secondPhoto.id };
+    expect(await replacement.json()).toEqual(next);
+    expect(await list(owner)).toEqual({ items: [next] });
+    expect((await save(owner, { text: "🌴".repeat(141), mediaId: secondPhoto.id })).status).toBe(400);
+    expect(await list(owner)).toEqual({ items: [next] });
+    const textOnly = await save(owner, { text: "text again" });
+    expect(textOnly.status).toBe(200);
+    expect(await textOnly.json()).toEqual({ ...first, text: "text again", mediaId: null });
+  });
+
+  test("expired moment photos cannot be read, uploaded, or attached", async () => {
+    const owner = await user();
+    const { id } = await reservePhoto(owner);
+    expect((await uploadPhoto(owner, id)).status).toBe(200);
+    await rt.db.prepare("UPDATE moment_media SET expires_at=? WHERE id=?").bind(Date.now() - 1, id).run();
+    expect((await save(owner, { mediaId: id })).status).toBe(409);
+    for (const method of ["GET", "HEAD"])
+      expect((await rt.request(`/v1/moments/media/${id}/content`, owner.cookie, method)).status).toBe(404);
+    expect((await uploadPhoto(owner, id)).status).toBe(409);
+  });
+
   test("delete then save on the same day creates a fresh moment", async () => {
     const owner = await user();
     const first = await (await save(owner, { text: "first" })).json<MomentView>();
@@ -147,6 +251,8 @@ describe("moments", () => {
     for (const [path, method, body] of [
       ["/v1/moments", "GET", undefined],
       ["/v1/moments/today", "PUT", { text: "anonymous" }],
+      ["/v1/moments/media", "POST", {}],
+      ["/v1/moments/media/00000000-0000-4000-8000-000000000000/content", "PUT", undefined],
       [`/v1/moments/${moment.id}`, "DELETE", undefined],
     ] as const)
       expect((await rt.request(path, undefined, method, body)).status).toBe(401);
@@ -154,6 +260,8 @@ describe("moments", () => {
       expect((await save(owner, body)).status).toBe(400);
     expect((await rt.request("/v1/moments/today", owner.cookie, "PUT", { text: "cross-site" }, { Origin: "https://evil.example" })).status).toBe(403);
     expect((await rt.request(`/v1/moments/${moment.id}`, owner.cookie, "DELETE", undefined, { Origin: "https://evil.example" })).status).toBe(403);
+    expect((await rt.request("/v1/moments/media", owner.cookie, "POST", {}, { Origin: "https://evil.example" })).status).toBe(403);
+    expect((await rt.request("/v1/moments/media", owner.cookie, "POST", { extra: true })).status).toBe(400);
     await rt.request(`/v1/moments/${moment.id}`, other.cookie, "DELETE");
     expect(await list(owner)).toEqual({ items: [moment] });
     expect(await list(other)).toEqual({ items: [] });
