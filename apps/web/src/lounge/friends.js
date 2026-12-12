@@ -21,6 +21,7 @@ export function createFriends(panel) {
       try {await actions.remove(guest.username); await actions.refresh();} catch(error) {update({error:error.message});}
     })));
     $('#guest-empty').hidden = state.guests.length > 0;
+    $('#guest-empty').textContent = 'Undang sampai 5 teman.';
     $('#visit-list').replaceChildren(...state.visits.map(visit => item(`@${visit.owner}${visit.updatedAt ? '' : ' · belum membagikan pulau'}`,state.visiting === visit.owner ? 'Di sini' : 'Kunjungi',() => actions.visit(visit.owner),state.visiting === visit.owner || !visit.updatedAt)));
     $('#visit-empty').hidden = state.visits.length > 0;
   }

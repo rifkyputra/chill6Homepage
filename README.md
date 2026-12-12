@@ -47,6 +47,15 @@ a level cabin shelf, a lower meadow, and an eastern spring–pond–outlet water
 The uphill trail winds around the slope; furnishings leave the walking routes clear.
 Terrain uses bounded JSON mesh patches so walking can reject distant geometry before raycasting.
 
+The **Momen** button opens a Lounge sheet, separate from the 3D objects. Save a
+sentence (up to 140 Unicode code points) with the existing Jurnal session; an
+unexpired own moment opens the window to the visited island's sentences.
+Without one, the composer stays available with “Taruh momen dulu”.
+**Nyalakan bunyi** alone requests notification permission and registers web push;
+the first visit never prompts. A ring opens `https://chill6.space/lounge`.
+The push handlers ship as `push-sw.js`, imported by the existing Workbox worker.
+Run `bun test src/lounge/moments.test.js` from `apps/web` for the sheet's DOM tests.
+
 Author terrain heights, outline, waterways, paths and placements in
 `apps/web/src/lounge/island-map.json`; reusable models, materials and default
 settings live in `lounge.assets.json` beside it. Run `bun run build:lounge` from

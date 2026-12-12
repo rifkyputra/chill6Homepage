@@ -4,6 +4,7 @@ import {plugins} from './actions/index.js';
 import {Players} from './players.js';
 import {Room,api,json} from './net.js';
 import {showBubble} from './bubble.js';
+import {createMoments} from './moments.js';
 
 // Actions grouped by network effect, straight from the registry: no action names appear below.
 const byEffect = effect => Object.entries(rules.actions).filter(([,action]) => action.effect === effect).map(([id]) => id);
@@ -15,6 +16,7 @@ const presenceActions = byEffect('presence'), occupyActions = byEffect('occupy')
  */
 export function createMultiplayer(host,{friends,chat}) {
   const ctx = host.ctx;
+  const moments = createMoments(document.querySelector('#moments-sheet'), {json});
   let me = null, room = null, you = null, visiting = null, players = null, uploadTimer = 0;
   const roster = new Map(), objects = new Map(), sent = new Map();
   const world = new THREE.Vector3();
@@ -109,10 +111,12 @@ export function createMultiplayer(host,{friends,chat}) {
       const text = await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).text();
       host.visit(JSON.parse(text),owner);
       visiting = owner; connect(owner); friends.render({visiting});
+      moments.load(me?.username,visiting);
     } catch(error) {host.notice(error.status === 404 ? `@${owner} belum membagikan pulaunya. Minta dia membuka Lounge sekali.` : `Tidak dapat berkunjung: ${error.message.replace(/\.$/,'')}.`);}
   }
   function goHome() {
     visiting = null; host.home(); friends.render({visiting:null});
+    moments.load(me?.username);
     if(me) connect(me.username);
   }
 
@@ -135,6 +139,7 @@ export function createMultiplayer(host,{friends,chat}) {
       // get-session answers 200 with null when logged out, so visitors without an account see no failed request.
       try {const session = await json('/api/auth/get-session'); me = session?.user?.username ? {username: session.user.username} : null;} catch {me = null;}
       friends.render({me,visiting:null});
+      moments.load(me?.username);
       if(!me) return;
       connect(me.username); upload();
     },

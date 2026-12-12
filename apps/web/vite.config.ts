@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
@@ -34,6 +35,22 @@ export default defineConfig(({ command, mode }) => {
 			},
 		},
 		plugins: [
+			{
+				name: "lounge-push-worker",
+				configureServer(server) {
+					server.middlewares.use("/push-sw.js", (_request, response) => {
+						response.setHeader("Content-Type", "application/javascript");
+						response.end(readFileSync(new URL("./src/lounge/push-sw.js", import.meta.url)));
+					});
+				},
+				generateBundle() {
+					this.emitFile({
+						type: "asset",
+						fileName: "push-sw.js",
+						source: readFileSync(new URL("./src/lounge/push-sw.js", import.meta.url), "utf8"),
+					});
+				},
+			},
 			tailwindcss(),
 			tanstackRouter({}),
 			react(),
@@ -48,6 +65,7 @@ export default defineConfig(({ command, mode }) => {
 				},
 				pwaAssets: { disabled: false, config: true },
 				workbox: {
+					importScripts: ["/push-sw.js"],
 					globPatterns: ["**/*.{js,css,html,svg,png,jpg,jpeg,webp,avif,gif,mp3,ogg,m4a,wav,webmanifest}"],
 					// Public shell assets may be offline; private pages/data may not.
 					globIgnores: [
