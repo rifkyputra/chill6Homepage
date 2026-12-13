@@ -33,10 +33,11 @@
 <symbol id="i-swing" viewBox="0 0 24 24"><path d="M3 21 6 3h12l3 18M9 3v11M15 3v11M7 14h10"/></symbol>
 </defs></svg>
 <main id="lounge" aria-label="Lounge Chill6">
-<div id="scene" tabindex="0" role="group" aria-label="Pulau 3D. Klik atau tap tanah, WASD, atau tombol panah untuk berjalan. Geser untuk memutar kamera. Klik karakter untuk membuka aksi Journal dan Pose; titik kuning menandai benda yang bisa diklik."><div id="scene-status" role="status"><span class="spinner"></span>Menyiapkan pulau…</div></div>
+<div id="scene" tabindex="0" role="group" aria-label="Pulau 3D. Klik atau tap tanah, WASD, atau tombol panah untuk berjalan. Geser untuk memutar kamera, cubit dua jari untuk zoom. Tap karakter atau titik kuning untuk membuka aksi."><div id="scene-status" role="status"><span class="spinner"></span>Menyiapkan pulau…</div></div>
 <header class="game-top">
 <a href="/" class="wordmark" aria-label="Beranda Chill6">chill6<span>.</span></a>
-<nav aria-label="Menu utama"><a href="/topup">Top-up</a><a href="/cerita">Cerita</a><a href="/games">Games</a><a href="/ulasan">Ulasan</a><a href="#lounge" aria-current="page">Lounge<span class="dot"></span></a></nav>
+<button id="nav-toggle" class="nav-toggle" aria-expanded="false" aria-controls="site-nav">Menu<svg><use href="#i-chevron"/></svg></button>
+<nav id="site-nav" aria-label="Menu utama"><a href="/topup">Top-up</a><a href="/cerita">Cerita</a><a href="/games">Games</a><a href="/ulasan">Ulasan</a><a href="#lounge" aria-current="page">Lounge<span class="dot"></span></a></nav>
 </header>
 <div class="world-info"><svg><use href="#i-leaf"/></svg><span id="world-name">Taman senja</span><span class="info-divider"></span><span class="private-label">Personal island</span></div>
 <button id="open-settings" class="gear-button" aria-label="Buka pengaturan pulau" aria-haspopup="dialog"><svg><use href="#i-gear"/></svg><span>Pengaturan</span></button>
@@ -47,9 +48,9 @@
 <div id="character-name" aria-hidden="true"><span class="dot"></span>Kamu<small>Klik untuk aksi</small></div>
 <div id="walk-target" aria-hidden="true" hidden></div>
 <div class="game-bottom">
-<div class="help-text"><span class="hint-point"></span>Klik / tap tanah untuk jalan · karakter atau titik kuning untuk aksi</div>
+<div class="help-text"><span class="hint-point"></span>Tap tanah untuk jalan · karakter atau titik kuning untuk aksi</div>
 <div class="camera-tools" role="group" aria-label="Kontrol kamera"><button id="turn" aria-label="Putar pulau"><svg><use href="#i-turn"/></svg></button><span class="tool-divider"></span><button id="zoom-out" aria-label="Perkecil pulau"><svg><use href="#i-minus"/></svg></button><span class="zoom-value" id="zoom-value">100%</span><button id="zoom-in" aria-label="Perbesar pulau"><svg><use href="#i-plus"/></svg></button><span class="tool-divider"></span><button id="home-view" aria-label="Kembalikan sudut kamera"><svg><use href="#i-home"/></svg></button><button id="fullscreen" aria-label="Layar penuh"><svg><use href="#i-expand"/></svg></button></div>
-<p class="gesture">WASD / panah untuk jalan · geser untuk memutar · scroll untuk zoom</p>
+<p class="gesture"><span class="desktop-gesture">WASD / panah untuk jalan · geser untuk memutar · scroll untuk zoom</span><span class="touch-gesture">Geser untuk putar · cubit dua jari untuk zoom</span></p>
 </div>
 <div class="corner-note">Konfigurasi tersimpan di browser ini</div>
 <div id="notice" role="status" aria-live="polite" hidden></div>

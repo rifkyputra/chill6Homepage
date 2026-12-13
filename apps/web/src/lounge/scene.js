@@ -11,6 +11,7 @@ import {createChat} from './chat.js';
 import {createFriends} from './friends.js';
 import {WindMotion} from './wind.js';
 import {WaterMotion} from './water.js';
+import {CameraGesture,clampZoom} from './gestures.js';
 
 const $ = selector => document.querySelector(selector);
 const all = selector => [...document.querySelectorAll(selector)];
@@ -41,6 +42,16 @@ const door = createDoor(changePlace);
 const activeScene = () => door.inside ? roomScene : scene;
 const islandHint = $('.help-text').lastChild.textContent;
 const islandLabel = host.getAttribute('aria-label');
+const navToggle = $('#nav-toggle');
+navToggle.onclick = () => {
+  const open = navToggle.getAttribute('aria-expanded') !== 'true';
+  navToggle.setAttribute('aria-expanded',String(open));
+  if(open) stopWalking();
+};
+$('#site-nav').addEventListener('click',()=>navToggle.setAttribute('aria-expanded','false'));
+document.addEventListener('pointerdown',event=>{
+  if(!event.target.closest('.game-top')) navToggle.setAttribute('aria-expanded','false');
+});
 
 function notice(message) {
   clearTimeout(noticeTimer);
@@ -236,7 +247,7 @@ function islandView(c,aspect) {
 }
 function changePlace(inside) {
   closeMenu(false);
-  gesture = null;
+  gesture.reset();
   if(inside) {
     roomScene ??= buildRoom();
     const avatar = objects.avatar.clone();
@@ -461,49 +472,56 @@ actionMenu.addEventListener('keydown',event=>{
   event.preventDefault();next.focus();
 });
 document.addEventListener('pointerdown',event=>{if(!actionMenu.hidden&&!actionMenu.contains(event.target))closeMenu(false);});
-let gesture=null;
+const gesture = new CameraGesture();
+let dismissing = false;
 function cancelPendingDoor() {if(!door.inside) door.leave();}
 host.addEventListener('pointerdown',event=>{
   if(event.button!==0 || !scene) return;
   cancelPendingDoor();
   host.focus({preventScroll:true});
-  gesture={id:event.pointerId,x:event.clientX,y:event.clientY,azimuth:config.camera.azimuth,elevation:config.camera.elevation,moved:false,dismissing:!actionMenu.hidden};
+  if(!gesture.pointers.size) dismissing = !actionMenu.hidden || navToggle.getAttribute('aria-expanded') === 'true';
+  gesture.start(event,config.camera);
   host.setPointerCapture(event.pointerId);
 });
 host.addEventListener('pointermove',event=>{
   if(!scene) return;
-  if(gesture && gesture.id===event.pointerId) {
-    const dx=event.clientX-gesture.x,dy=event.clientY-gesture.y;
-    if(Math.hypot(dx,dy)>6) gesture.moved=true;
-    if(gesture.moved&&!door.inside){config.camera.azimuth=gesture.azimuth-dx*.006;config.camera.elevation=THREE.MathUtils.clamp(gesture.elevation+dy*.003,.28,.95);size();}
-  } else {
+  if(gesture.pointers.has(event.pointerId)) {
+    if(gesture.move(event,config.camera,!door.inside)) size();
+  } else if(event.pointerType === 'mouse' && !gesture.pointers.size) {
     const target=interactableAt(event);host.style.cursor=target?'pointer':'grab';characterName.dataset.hover=String(Boolean(target&&isSelf(target)));
   }
 });
 host.addEventListener('pointerleave',()=>{characterName.dataset.hover='false';});
 host.addEventListener('pointerup',event=>{
-  if(!gesture || gesture.id!==event.pointerId) return;
-  const {moved,dismissing}=gesture;gesture=null;
-  if(moved) {if(!door.inside) save();}
-  else if(dismissing) return; // the first click outside only closes the action menu
-  else {
+  const result = gesture.end(event.pointerId,config.camera);
+  if(result === 'change') save();
+  else if(result === 'tap' && !dismissing) {
     const target=interactableAt(event);
     if(target) openMenu(target);
     else {const hit=sceneHit(event);if(hit&&walker.goTo(hit.point)){clearTimeout(noticeTimer);$('#notice').hidden=true;}needsRender=true;}
   }
 });
-for(const name of ['pointercancel','lostpointercapture']) host.addEventListener(name,()=>{if(gesture?.moved&&!door.inside)save();gesture=null;});
+for(const name of ['pointercancel','lostpointercapture']) host.addEventListener(name,event=>{
+  if(gesture.end(event.pointerId,config.camera,true) === 'change') save();
+});
 document.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&navToggle.getAttribute('aria-expanded')==='true') {
+    event.preventDefault();navToggle.setAttribute('aria-expanded','false');navToggle.focus();return;
+  }
   if(event.key==='Escape'&&!actionMenu.hidden) {event.preventDefault();closeMenu();return;}
   if(!walker || $('dialog[open]') || event.ctrlKey || event.metaKey || event.altKey || event.target.closest('input,textarea,select,[contenteditable="true"],#action-menu')) return;
   if(walker.hold(event.code,true)){cancelPendingDoor();event.preventDefault();}
 });
 document.addEventListener('keyup',event=>{if(walker?.hold(event.code,false))event.preventDefault();});
-function stopWalking(){walker?.stop();needsRender=shadowsDirty=true;}
+function stopWalking(){
+  if(gesture.changed) save();
+  gesture.reset();
+  walker?.stop();needsRender=shadowsDirty=true;
+}
 window.addEventListener('blur',stopWalking);
 window.addEventListener('pagehide',()=>{stopWalking();photobooth.close();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stopWalking();});
-function zoomBy(delta,commit=true) {config.camera.zoom=THREE.MathUtils.clamp(config.camera.zoom+delta,.7,1.6);size();if(commit)save();}
+function zoomBy(delta,commit=true) {config.camera.zoom=clampZoom(config.camera.zoom+delta);size();if(commit)save();}
 host.addEventListener('wheel',event=>{if(!config||door.inside)return;event.preventDefault();zoomBy(event.deltaY>0?-.05:.05,false);clearTimeout(wheelTimer);wheelTimer=setTimeout(save,200);},{passive:false});
 $('#turn').onclick=()=>{config.camera.azimuth+=Math.PI/4;size();save();};
 $('#zoom-in').onclick=()=>zoomBy(.1);$('#zoom-out').onclick=()=>zoomBy(-.1);
