@@ -5,6 +5,7 @@
 <title>chill6</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ffe139'/%3E%3Ctext x='9' y='24' font-family='sans-serif' font-weight='bold' font-size='24'%3Ec%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="/src/lounge/style.css">
+<link rel="stylesheet" href="/src/lounge/story.css">
 </head>
 <body>
 <svg style="display:none" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
@@ -40,7 +41,7 @@
 </header>
 <div class="world-info"><svg><use href="#i-leaf"/></svg><span id="world-name">Taman senja</span><span class="info-divider"></span><span class="private-label">Personal island</span></div>
 <button id="open-settings" class="gear-button" aria-label="Buka pengaturan pulau" aria-haspopup="dialog"><svg><use href="#i-gear"/></svg><span>Pengaturan</span></button>
-<button id="open-moments" class="moment-button" aria-haspopup="dialog" aria-controls="moments-sheet">Momen</button>
+<button id="open-moments" class="story-open" aria-haspopup="dialog" aria-controls="moments-sheet">Story<span class="story-open-dots" aria-hidden="true">●●●●●●</span></button>
 <button id="open-chat" class="chat-button" aria-label="Buka chat pulau" aria-controls="chat" aria-expanded="false" hidden><svg><use href="#i-chat"/></svg><span>Chat</span><b id="chat-count" hidden>0</b></button>
 <section id="chat" class="chat-box" aria-labelledby="chat-title" hidden><div class="chat-top"><h2 id="chat-title">Chat pulau</h2><button id="close-chat" class="icon-button" aria-label="Tutup chat"><svg><use href="#i-x"/></svg></button></div><ol id="chat-log" aria-live="polite"></ol><p class="chat-note">Hanya untuk yang ada di pulau ini. Tidak disimpan.</p><form id="chat-form"><input id="chat-input" maxlength="300" autocomplete="off" aria-label="Tulis pesan" placeholder="Tulis pesan…"><button class="primary" aria-label="Kirim"><svg><use href="#i-send"/></svg></button></form></section>
 <button id="character-target" aria-label="Buka aksi karakter" aria-haspopup="menu" aria-controls="action-list" aria-expanded="false"><span>Aksi</span></button>
@@ -98,8 +99,8 @@
 <div class="settings-footer"><span id="save-state" role="status" aria-live="polite">JSON tersimpan di browser</span><button id="reset">Reset pulau</button></div>
 </dialog>
 <dialog id="moments-sheet" aria-labelledby="moments-title">
-<div class="settings-top"><h2 id="moments-title">Momen pulau</h2><button id="close-moments" class="icon-button" aria-label="Tutup momen">×</button></div>
-<div class="moment-content"><p id="moments-login" class="settings-note"><a href="/jurnal?next=lounge">Masuk di Jurnal</a> untuk menaruh momen.</p><div id="moments-content"></div><p id="moments-status" class="settings-note" role="status" aria-live="polite"></p></div>
+<div class="story-shell-top"><h2 id="moments-title">Story pulau</h2><button id="close-moments" aria-label="Tutup Story pulau">×</button></div>
+<div class="story-content"><p id="moments-login"><a href="/jurnal?next=lounge">Masuk di Jurnal</a> untuk membagikan Story.</p><div id="moments-content"></div><p id="moments-status" role="status" aria-live="polite"></p></div>
 </dialog>
 <script type="module" src="/src/lounge/scene.js"></script>
 </body>

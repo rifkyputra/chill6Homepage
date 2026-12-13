@@ -23,7 +23,7 @@ export async function deliverMomentPush(
   push: { send(request: PushRequest): Promise<void> },
   now: number,
 ): Promise<void> {
-  // Every queued real change rings while its moment lives, even after later edits.
+  // Existing queued replacements also ring while their original moment lives.
   const owner = await env.DB.prepare(
     `SELECT u.username FROM moments m JOIN user u ON u.id=m.owner_id
      WHERE m.id=? AND m.owner_id=? AND m.expires_at>?`,
@@ -31,7 +31,7 @@ export async function deliverMomentPush(
   if (!owner) return;
   const payload: PushRequest["payload"] = {
     title: "chill6",
-    body: `${owner.username} ${message.kind === "created" ? "naruh" : "ganti"} momen`,
+    body: `${owner.username} ${message.kind === "created" ? "naruh" : "ganti"} Story`,
     url: "https://chill6.space/lounge",
   };
   let failed = false;

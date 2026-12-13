@@ -13,7 +13,7 @@ export async function api(path,{method='GET',body}={}) {
   catch {throw Object.assign(new Error('Koneksi terputus. Coba lagi.'),{status:0});}
   if(!response.ok) {
     const payload = await response.json().catch(() => null);
-    throw Object.assign(new Error(payload?.error?.message || 'Permintaan gagal. Coba lagi.'),{status:response.status});
+    throw Object.assign(new Error(payload?.error?.message || 'Permintaan gagal. Coba lagi.'),{status:response.status,code:payload?.error?.code});
   }
   return response;
 }

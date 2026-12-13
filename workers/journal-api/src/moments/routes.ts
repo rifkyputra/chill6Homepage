@@ -8,9 +8,11 @@ import * as media from "./media";
 import { publishMomentPush } from "./publish";
 
 export const momentRoutes = new Hono<AppEnv>();
-const saveSchema = z.object({
-  text: z.string().nullable().optional(),
-  mediaId: z.uuid().nullable().optional(),
+const createSchema = z.object({
+  text: z.string().nullable(),
+  mediaId: z.uuid().nullable(),
+  sticker: z.enum(["palm", "sun", "cloud"]).nullable().optional(),
+  background: z.enum(["mint", "peach", "lilac"]).nullable().optional(),
 }).strict();
 const idSchema = z.uuid();
 const emptyReservation = z.object({}).strict();
@@ -33,28 +35,23 @@ momentRoutes.on(["GET", "HEAD"], "/v1/moments/media/:id/content", async (c) => {
   const id = idSchema.parse(c.req.param("id"));
   return media.readPhoto(context(c), id, c.req.raw, c.env.MEDIA);
 });
-momentRoutes.put("/v1/moments/today", async (c) => {
-  const parsed = saveSchema.safeParse(await readJson(c.req.raw));
+momentRoutes.post("/v1/moments", async (c) => {
+  const parsed = createSchema.safeParse(await readJson(c.req.raw));
   if (!parsed.success) invalid();
   const ctx = context(c);
-  const result = await service.saveToday(ctx, {
-    text: parsed.data.text ?? null,
-    mediaId: parsed.data.mediaId ?? null,
-  });
-  if (result.changed) {
-    try {
-      await publishMomentPush(c.env, {
-        v: 1,
-        momentId: result.moment.id,
-        ownerId: ctx.actor.userId,
-        kind: result.created ? "created" : "replaced",
-        updatedAt: result.updatedAt,
-      });
-    } catch {
-      console.error(JSON.stringify({ code: "MOMENT_PUSH_FAILED", requestId: c.get("requestId") }));
-    }
+  const result = await service.createStory(ctx, parsed.data);
+  try {
+    await publishMomentPush(c.env, {
+      v: 1,
+      momentId: result.moment.id,
+      ownerId: ctx.actor.userId,
+      kind: "created",
+      updatedAt: result.updatedAt,
+    });
+  } catch {
+    console.error(JSON.stringify({ code: "MOMENT_PUSH_FAILED", requestId: c.get("requestId") }));
   }
-  return c.json(result.moment, result.created ? 201 : 200);
+  return c.json(result.moment, 201);
 });
 momentRoutes.get("/v1/moments", async (c) =>
   c.json({ items: await service.listOwn(context(c)) }),

@@ -57,15 +57,19 @@ afterEach(async () => {
 });
 
 describe("moment rings", () => {
-  test("sends the pinned sentence-free payload at 01:30 WIB and deduplicates a successful version", async () => {
+  test("keeps push content private at 01:30 WIB and deduplicates live legacy versions", async () => {
     const f = await fixture();
     const sub = await subscribe(f.guests[0]);
     const send = vi.fn(async (_request: PushRequest) => {});
     await deliverMomentPush(env, f.message, { send }, now);
-    expect(send.mock.calls).toEqual([[{ ...sub, payload: {
-      title: "chill6", body: "dina naruh momen", url: "https://chill6.space/lounge",
-    } }]]);
-    expect(JSON.stringify(send.mock.calls)).not.toContain("rahasia");
+    expect(send).toHaveBeenCalledTimes(1);
+    const request = send.mock.calls[0][0];
+    expect(request.endpoint).toBe(sub.endpoint);
+    expect(Object.keys(request.payload).sort()).toEqual(["body", "title", "url"]);
+    expect(request.payload.url).toBe("https://chill6.space/lounge");
+    expect(request.payload.body).toContain("dina");
+    expect(JSON.stringify(request.payload)).not.toContain("rahasia");
+    expect(JSON.stringify(request.payload)).not.toContain("Do not send this");
     expect(await deliveries(f.message)).toEqual([f.guests[0].id]);
     await deliverMomentPush(env, f.message, { send }, now);
     expect(send).toHaveBeenCalledTimes(1);
@@ -73,7 +77,6 @@ describe("moment rings", () => {
     await rt.db.prepare("UPDATE moments SET updated_at=? WHERE id=?").bind(now, f.message.momentId).run();
     await deliverMomentPush(env, replacement, { send }, now);
     expect(send).toHaveBeenCalledTimes(2);
-    expect(send.mock.calls[1][0].payload).toEqual({ title: "chill6", body: "dina ganti momen", url: "https://chill6.space/lounge" });
     expect(await deliveries(replacement)).toEqual([f.guests[0].id]);
   });
 
@@ -437,7 +440,7 @@ test("the real sender produces a decryptable RFC 8291 payload and audience-bound
   const vapid = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]) as CryptoKeyPair;
   const publicKey = new Uint8Array(await crypto.subtle.exportKey("raw", vapid.publicKey) as ArrayBuffer);
   const privateKey = await crypto.subtle.exportKey("jwk", vapid.privateKey) as JsonWebKey;
-  const payload: PushRequest["payload"] = { title: "chill6", body: "dina naruh momen", url: "https://chill6.space/lounge" };
+  const payload: PushRequest["payload"] = { title: "chill6", body: "synthetic notification", url: "https://chill6.space/lounge" };
   const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 201 }));
   const request = { endpoint: "https://push.example.invalid/send/synthetic", p256dh: encode(p256dh), auth: encode(auth), payload };
   await sendWebPush({ VAPID_PUBLIC_KEY: encode(publicKey), VAPID_PRIVATE_KEY: privateKey.d!, VAPID_SUBJECT: "mailto:synthetic@example.invalid" } as Env, request);

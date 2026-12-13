@@ -21,6 +21,7 @@ async function lounge({loggedIn=true,localEntry=false}={}) {
   replaceGlobal('performance',{now:() => now});
   const element = () => ({
     style:{}, setAttribute() {}, append() {}, replaceChildren() {},
+    querySelector() {return null;},
     remove() {labels.delete(this.textContent);},
   });
   const nodes = Object.fromEntries(['#moments-content','#moments-status','#moments-login','#close-moments','#open-moments'].map(id => [id,element()]));

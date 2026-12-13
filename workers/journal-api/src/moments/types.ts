@@ -6,6 +6,8 @@ export interface MomentView {
   expiresAt: number;
   text: string | null;
   mediaId: string | null;
+  sticker: "palm" | "sun" | "cloud" | null;
+  background: "mint" | "peach" | "lilac" | null;
 }
 
 export interface MomentPushMessage {

@@ -29,3 +29,38 @@ Inspired by osmo.supply: warm near-black panels, heavy tight grotesk, mono label
 - **Journal calendar:** Agenda is the default, grouped by `entryDate` within the labelled month. Hari shows one date; Minggu is Monday–Sunday with seven desktop columns and a mobile day selector; Bulan shows complete weeks and the selected day's stories below. Civil dates never shift through a viewer timezone. Date selection does not create drafts; “Tulis cerita” uses the selected date. Returning from the editor retains view/date; changing books resets them.
 - **Calendar counts and loading:** the bounded, authorized server summary counts every matching entry, including those beyond the 50-item content page. Weekly days with unloaded stories link to the complete daily list. Missing counts are unknown, not zero; partial failures offer retry/day navigation without claiming an empty day. Requests abort on period/search/book changes and while the editor is active. Calendar state is session-memory only; no new persistent preferences or event/reminder system.
 - **Calendar checks:** `bun test src/lib/journal-calendar.test.ts`, `bun run check-types`, and `bun run build` from `apps/web`; real browser proof covers publication, paging, request races, partial failures, keyboard controls and responsive light/dark layouts.
+
+## Story pulau
+
+The Lounge Story surface follows the approved interactive v2: cream/teal outlines,
+lime actions, Baloo 2 ExtraBold and Nunito Bold, and the supplied SVG island mascot
+and palm/sun/cloud stickers. Fonts are self-hosted in `public/fonts/` with their
+original SIL Open Font License notices; no mockup photographs or sample users ship.
+The separate `src/lounge/story.css` scopes this visual language to the Story dialog.
+
+`moments.js` keeps a pure DOM renderer and a session controller; `story-state.js`
+owns WIB day/count arithmetic and DOM-independent playback. Stories are independent
+`POST /v1/moments` resources with text/photo, nullable sticker/background, and
+server-provided 72-hour expiry. Six current-WIB-day Stories fill the quota; deleting
+one made today returns a slot, deleting an older Story does not. A 72-hour window
+can span four civil dates: the viewer has no 18-slide cap. Midnight and expiry
+refresh the quota/window while preserving text, photo and style drafts in tab memory.
+Focused editor refreshes also preserve the selection, caret and scroll position;
+unfocused editor refreshes do not focus the textarea. `STORY_LIMIT` refreshes quota.
+`MEDIA_NOT_READY` invalidates only the failed ready-media ID, retaining the original
+File/preview so the next explicit publish can reserve and upload it again. A quota
+conflict reuses still-ready media; no automatic Story re-publication is attempted.
+
+The portrait viewer fills mobile screens and is contained on desktop. Eight-second
+slides support auto-next, side taps, pointer-hold pause, explicit play/pause, arrows,
+Space, and Escape; reduced motion removes sticker animation. Own slides may be
+deleted; visited-island Story text/media are hidden immediately when the last own
+Story disappears. Rendered Story text is never interpolated into HTML. Initials and
+rings use only the authenticated account/current island owner, not a demo roster.
+Permission is requested only from “Nyalakan bunyi”; legacy push copy is presented
+as Story. Scene/walking, shared-room, photobooth and Journal behavior stay separate.
+
+Checks: `bun test src/lounge/moments.test.js`, `bun test src/lounge`,
+and `bun run --bun vite build` from `apps/web`, plus real desktop/mobile Lounge
+interaction and screenshots. These web checks do not substitute for worker/API
+integration or real-device push delivery.

@@ -37,6 +37,8 @@ export interface RuntimeOptions {
   persistRoot?: string;
   /** Synthetic environment values for isolated handler tests and local smoke runs. */
   bindings?: Record<string, string>;
+  /** Stops before later migrations so upgrade tests can seed a real legacy database. */
+  migrationsThrough?: string;
 }
 export async function runtime(options: RuntimeOptions = {}): Promise<Runtime> {
   const rules = options.loungeRules;
@@ -91,7 +93,7 @@ export async function runtime(options: RuntimeOptions = {}): Promise<Runtime> {
   // Miniflare and Workers publish separate structural binding types.
   const db = (await mf.getD1Database("DB")) as unknown as D1Database;
   for (const file of (await readdir("migrations"))
-    .filter((f) => f.endsWith(".sql"))
+    .filter((f) => f.endsWith(".sql") && (!options.migrationsThrough || f <= options.migrationsThrough))
     .sort())
     await db.exec(await readFile(`migrations/${file}`, "utf8"));
   await db.exec("CREATE TABLE IF NOT EXISTS moment_push_sink(body TEXT NOT NULL)");
