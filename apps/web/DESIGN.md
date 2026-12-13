@@ -37,6 +37,8 @@ lime actions, Baloo 2 ExtraBold and Nunito Bold, and the supplied SVG island mas
 and palm/sun/cloud stickers. Fonts are self-hosted in `public/fonts/` with their
 original SIL Open Font License notices; no mockup photographs or sample users ship.
 The separate `src/lounge/story.css` scopes this visual language to the Story dialog.
+The “Pilih foto” control uses a decorative landscape icon, solid teal/cream contrast,
+and a visible keyboard focus ring; its accessible name and file-selection behavior stay unchanged.
 
 `moments.js` keeps a pure DOM renderer and a session controller; `story-state.js`
 owns WIB day/count arithmetic and DOM-independent playback. Stories are independent

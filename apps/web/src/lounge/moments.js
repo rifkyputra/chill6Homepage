@@ -57,7 +57,11 @@ export function momentView(state, actions = {}) {
     middle.append(input,characters,choices);
     const tools = node('div','story-tools'), file = node('input'); file.type = 'file'; file.accept = 'image/jpeg,image/png,image/webp'; file.hidden = true;
     file.onchange = () => {onPhoto?.(file.files?.[0]); file.value = '';};
-    tools.append(button('Pilih foto','story-choice',() => file.click()),file);
+    const pickPhoto = button('','story-choice story-pick-photo',() => file.click());
+    const gallery = node('span','story-photo-icon');
+    gallery.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.5"/><path d="m3 17 5-5 4 4 4-6 5 7"/></svg>';
+    pickPhoto.append(gallery,node('span','','Pilih foto'));
+    tools.append(pickPhoto,file);
     if(state.file || state.mediaId) tools.append(button('Lepas foto','story-choice',onRemovePhoto));
     const tones = node('div','story-tones'); tones.setAttribute('aria-label','Warna Story');
     for(const [id,label] of backgrounds) {
