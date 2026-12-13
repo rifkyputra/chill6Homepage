@@ -10,9 +10,9 @@
     <link rel="canonical" href="https://chill6.space/lounge" />
     <meta property="og:url" content="https://chill6.space/lounge" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ffe139'/%3E%3Ctext x='9' y='24' font-family='sans-serif' font-weight='bold' font-size='24'%3Ec%3C/text%3E%3C/svg%3E">
-  <script type="module" crossorigin src="/assets/lounge-CEIB6dhm.js"></script>
+  <script type="module" crossorigin src="/assets/lounge-TpLDtYSL.js"></script>
   <link rel="modulepreload" crossorigin href="/assets/journal-api-D1wKiHho.js">
-  <link rel="stylesheet" crossorigin href="/assets/lounge-uDdGU-Ki.css">
+  <link rel="stylesheet" crossorigin href="/assets/lounge-C_B4lWff.css">
 <link rel="manifest" href="/manifest.webmanifest"><script id="vite-plugin-pwa:register-sw" src="/registerSW.js"></script>
 <meta name="theme-color" content="#141212">
 <link rel="icon" href="/favicon.ico" sizes="48x48">
@@ -45,14 +45,14 @@
 <symbol id="i-swing" viewBox="0 0 24 24"><path d="M3 21 6 3h12l3 18M9 3v11M15 3v11M7 14h10"/></symbol>
 </defs></svg>
 <main id="lounge" aria-label="Lounge Chill6">
-<div id="scene" tabindex="0" role="group" aria-label="Pulau 3D. Klik atau tap tanah, WASD, atau tombol panah untuk berjalan. Geser untuk memutar kamera. Klik karakter untuk membuka aksi Journal dan Pose; titik kuning menandai benda yang bisa diklik."><div id="scene-status" role="status"><span class="spinner"></span>Menyiapkan pulau…</div></div>
+<div id="scene" tabindex="0" role="group" aria-label="Pulau 3D. Klik atau tap tanah, WASD, atau tombol panah untuk berjalan. Geser untuk memutar kamera, cubit dua jari untuk zoom. Tap karakter atau titik kuning untuk membuka aksi."><div id="scene-status" role="status"><span class="spinner"></span>Menyiapkan pulau…</div></div>
 <header class="game-top">
 <a href="/" class="wordmark" aria-label="Beranda Chill6">chill6<span>.</span></a>
-<nav aria-label="Menu utama"><a href="/topup">Top-up</a><a href="/cerita">Cerita</a><a href="/games">Games</a><a href="/ulasan">Ulasan</a><a href="#lounge" aria-current="page">Lounge<span class="dot"></span></a></nav>
+<button id="nav-toggle" class="nav-toggle" aria-expanded="false" aria-controls="site-nav">Menu<svg><use href="#i-chevron"/></svg></button>
+<nav id="site-nav" aria-label="Menu utama"><a href="/topup">Top-up</a><a href="/cerita">Cerita</a><a href="/games">Games</a><a href="/ulasan">Ulasan</a><a href="#lounge" aria-current="page">Lounge<span class="dot"></span></a></nav>
 </header>
 <div class="world-info"><svg><use href="#i-leaf"/></svg><span id="world-name">Taman senja</span><span class="info-divider"></span><span class="private-label">Personal island</span></div>
 <button id="open-settings" class="gear-button" aria-label="Buka pengaturan pulau" aria-haspopup="dialog"><svg><use href="#i-gear"/></svg><span>Pengaturan</span></button>
-<button id="open-moments" class="story-open" aria-haspopup="dialog" aria-controls="moments-sheet">Story<span class="story-open-dots" aria-hidden="true">●●●●●●</span></button>
 <button id="open-chat" class="chat-button" aria-label="Buka chat pulau" aria-controls="chat" aria-expanded="false" hidden><svg><use href="#i-chat"/></svg><span>Chat</span><b id="chat-count" hidden>0</b></button>
 <section id="chat" class="chat-box" aria-labelledby="chat-title" hidden><div class="chat-top"><h2 id="chat-title">Chat pulau</h2><button id="close-chat" class="icon-button" aria-label="Tutup chat"><svg><use href="#i-x"/></svg></button></div><ol id="chat-log" aria-live="polite"></ol><p class="chat-note">Hanya untuk yang ada di pulau ini. Tidak disimpan.</p><form id="chat-form"><input id="chat-input" maxlength="300" autocomplete="off" aria-label="Tulis pesan" placeholder="Tulis pesan…"><button class="primary" aria-label="Kirim"><svg><use href="#i-send"/></svg></button></form></section>
 <button id="character-target" aria-label="Buka aksi karakter" aria-haspopup="menu" aria-controls="action-list" aria-expanded="false"><span>Aksi</span></button>
@@ -60,9 +60,9 @@
 <div id="character-name" aria-hidden="true"><span class="dot"></span>Kamu<small>Klik untuk aksi</small></div>
 <div id="walk-target" aria-hidden="true" hidden></div>
 <div class="game-bottom">
-<div class="help-text"><span class="hint-point"></span>Klik / tap tanah untuk jalan · karakter atau titik kuning untuk aksi</div>
+<div class="help-text"><span class="hint-point"></span>Tap tanah untuk jalan · karakter atau titik kuning untuk aksi</div>
 <div class="camera-tools" role="group" aria-label="Kontrol kamera"><button id="turn" aria-label="Putar pulau"><svg><use href="#i-turn"/></svg></button><span class="tool-divider"></span><button id="zoom-out" aria-label="Perkecil pulau"><svg><use href="#i-minus"/></svg></button><span class="zoom-value" id="zoom-value">100%</span><button id="zoom-in" aria-label="Perbesar pulau"><svg><use href="#i-plus"/></svg></button><span class="tool-divider"></span><button id="home-view" aria-label="Kembalikan sudut kamera"><svg><use href="#i-home"/></svg></button><button id="fullscreen" aria-label="Layar penuh"><svg><use href="#i-expand"/></svg></button></div>
-<p class="gesture">WASD / panah untuk jalan · geser untuk memutar · scroll untuk zoom</p>
+<p class="gesture"><span class="desktop-gesture">WASD / panah untuk jalan · geser untuk memutar · scroll untuk zoom</span><span class="touch-gesture">Geser untuk putar · cubit dua jari untuk zoom</span></p>
 </div>
 <div class="corner-note">Konfigurasi tersimpan di browser ini</div>
 <div id="notice" role="status" aria-live="polite" hidden></div>
@@ -95,7 +95,7 @@
 <p class="control-label">Kamu <strong id="friends-me"></strong> · <span id="friends-where"></span></p><button id="friends-home" class="secondary" hidden>Pulang ke pulauku</button>
 <p id="friends-status" class="settings-note" role="status" aria-live="polite"></p><ul id="friends-here" class="friend-list" aria-label="Di pulau ini"></ul>
 <p class="control-label">Undang ke pulaumu</p><form id="guest-form" class="guest-form"><input id="guest-username" autocomplete="off" aria-label="Username teman" placeholder="username teman"><button class="secondary small">Undang</button></form>
-<ul id="guest-list" class="friend-list" aria-label="Tamu pulaumu"></ul><p id="guest-empty" class="settings-note">Undang sampai 5 teman.</p>
+<ul id="guest-list" class="friend-list" aria-label="Tamu pulaumu"></ul><p id="guest-empty" class="settings-note">Belum ada tamu. Maksimal 5 orang bisa berada di pulaumu sekaligus.</p>
 <p class="control-label">Pulau teman</p><ul id="visit-list" class="friend-list" aria-label="Pulau yang bisa kamu kunjungi"></ul><p id="visit-empty" class="settings-note">Belum ada yang mengundangmu.</p>
 </div>
 </section>
@@ -108,10 +108,6 @@
 </section>
 </div>
 <div class="settings-footer"><span id="save-state" role="status" aria-live="polite">JSON tersimpan di browser</span><button id="reset">Reset pulau</button></div>
-</dialog>
-<dialog id="moments-sheet" aria-labelledby="moments-title">
-<div class="story-shell-top"><h2 id="moments-title">Story pulau</h2><button id="close-moments" aria-label="Tutup Story pulau">×</button></div>
-<div class="story-content"><p id="moments-login"><a href="/jurnal?next=lounge">Masuk di Jurnal</a> untuk membagikan Story.</p><div id="moments-content"></div><p id="moments-status" role="status" aria-live="polite"></p></div>
 </dialog>
 </body>
 </html>
