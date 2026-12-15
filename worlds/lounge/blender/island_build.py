@@ -7,7 +7,7 @@ shelf, a pond and a spawn plaza, plus two islets joined by bridges.
 
 worldkit contract (glTF extras): a static `rigidbody` root; material-less `collider` meshes; named
 empties for script anchors (spawn, seat_*, door_house, mirror). Materials: `Toon` (dimmed at night by
-the scene script), `Glow` (lamps/windows, never dimmed), `Outline`.
+the scene script), `Glow` (lamps/windows, never dimmed), `Outline`; the script finds them by name.
 
 Run: blender -b --factory-startup -P island_build.py -- <out_dir>
 Writes <out_dir>/island.glb and <out_dir>/island.blend, prints a JSON summary line "SUMMARY {...}".
@@ -22,12 +22,12 @@ import bmesh
 from mathutils import Vector, Matrix, noise
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lounge_colors import stored as screen  # noqa: E402  (pre-divided by HEADROOM)
+from lounge_colors import screen  # noqa: E402
 
 OUT = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "/tmp"
 random.seed(6)
 
-# ---------------------------------------------------------------- palette (sRGB-ish, saturated: tone mapping washes colours)
+# ---------------------------------------------------------------- palette (sRGB, shown as-is: the world uses toneMapping none)
 C = {
     "grass": (0.42, 0.76, 0.40), "grass2": (0.52, 0.82, 0.42), "meadow": (0.64, 0.86, 0.46),
     "sand": (1.00, 0.88, 0.62), "foam": (1.0, 1.0, 1.0), "rock": (0.62, 0.62, 0.74),
@@ -624,24 +624,6 @@ def bake_outline(me):
     me["outlined"] = True
 
 
-def tag_glow(path):
-    """Give the Glow material baseColorFactor 0.5 so the scene script can tell it from Toon (both
-    are white unlit vertex-colour materials and worldkit's material proxy has no name). The script
-    resets every factor at runtime, so the tag value never shows."""
-    import struct
-    data = open(path, "rb").read()
-    jlen = struct.unpack("<I", data[12:16])[0]
-    gltf = json.loads(data[20:20 + jlen])
-    for m in gltf["materials"]:
-        if m["name"] == "Glow":
-            m["pbrMetallicRoughness"]["baseColorFactor"] = [0.5, 0.5, 0.5, 1]
-    js = json.dumps(gltf, separators=(",", ":")).encode()
-    js += b" " * (-len(js) % 4)
-    rest = data[20 + jlen:]
-    out = struct.pack("<III", 0x46546C67, 2, 20 + len(js) + len(rest)) + struct.pack("<II", len(js), 0x4E4F534A)
-    open(path, "wb").write(out + js + rest)
-
-
 # ---------------------------------------------------------------- build
 def main():
     reset()
@@ -842,7 +824,6 @@ def main():
     bpy.ops.wm.save_as_mainfile(filepath=f"{OUT}/island.blend")
     bpy.ops.export_scene.gltf(filepath=f"{OUT}/island.glb", export_format="GLB", export_apply=True,
                               export_extras=True, export_yup=True, export_vertex_color="ACTIVE")
-    tag_glow(f"{OUT}/island.glb")
     sp = bpy.data.objects["spawn"].matrix_world
     yaw = sp.to_euler().z
     with open(f"{OUT}/spawn.json", "w") as fh:  # worldkit config `spawn`, three.js (Y up) coordinates

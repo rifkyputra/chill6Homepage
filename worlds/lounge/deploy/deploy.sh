@@ -13,7 +13,7 @@ APP="${APP:-$HOME/apps/lounge}"
 PORT="${PORT:-3110}"
 DOMAIN="${DOMAIN:-lounge.chill6.space}"
 WORLDKIT_REPO="${WORLDKIT_REPO:-https://github.com/rifkyputra/worldkit.git}"
-WORLDKIT_REF="${WORLDKIT_REF:-feat/scene-hyp}"     # switch to main once PR #2 is merged
+WORLDKIT_REF="${WORLDKIT_REF:-main}"
 WK="$APP/worldkit"
 
 node -v | grep -qx 'v22.11.0' || { echo "need Node 22.11.0 on PATH (have $(node -v))" >&2; exit 1; }
@@ -24,7 +24,9 @@ if [ ! -d "$WK/.git" ]; then
   git clone --branch "$WORLDKIT_REF" "$WORLDKIT_REPO" "$WK"
 else
   git -C "$WK" fetch --prune origin
-  [ "$(git -C "$WK" rev-parse --abbrev-ref HEAD)" = "$WORLDKIT_REF" ] || { echo "worldkit checkout is not on $WORLDKIT_REF" >&2; exit 1; }
+  [ -z "$(git -C "$WK" status --porcelain --untracked-files=no)" ] || { echo "worldkit checkout has local changes" >&2; exit 1; }
+  # this checkout is only the deployed copy: follow WORLDKIT_REF
+  [ "$(git -C "$WK" rev-parse --abbrev-ref HEAD)" = "$WORLDKIT_REF" ] || git -C "$WK" checkout "$WORLDKIT_REF"
   git -C "$WK" merge --ff-only "origin/$WORLDKIT_REF"
 fi
 (cd "$WK" && npm ci --no-audit --no-fund && npm run build)
@@ -69,7 +71,11 @@ if [ ! -f "$APP/world/db.sqlite" ]; then
   for _ in $(seq 1 60); do curl -fsS -o /dev/null "http://127.0.0.1:$PORT/" && break; sleep 1; done
   systemctl --user stop lounge.service
 fi
-node "$HERE/deploy/world-config.mjs" "$WK" "$APP/world"
+# spawn from the island build; settings incl. toneMapping none (the island's colours are baked for it)
+sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
+AVATAR_URL="asset://$(sha256 "$HERE/models/avatars/cowok.vrm").vrm"
+SETTINGS=$(printf '{"title":"chill6 Lounge","desc":"Pulau santai chill6: duduk, ngobrol, lihat senja.","avatar":{"type":"avatar","name":"cowok.vrm","url":"%s"},"playerLimit":20,"ao":false,"customAvatars":false,"toneMapping":"none"}' "$AVATAR_URL")
+(cd "$WK" && npm run -s world:config -- set spawn "@$HERE/models/spawn.json" && npm run -s world:config -- set settings "$SETTINGS")
 systemctl --user start lounge.service
 for _ in $(seq 1 60); do curl -fsS -o /dev/null "http://127.0.0.1:$PORT/" && break; sleep 1; done
 curl -fsS -o /dev/null -w "lounge http %{http_code}\n" "http://127.0.0.1:$PORT/"

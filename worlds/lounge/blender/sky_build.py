@@ -2,7 +2,7 @@
 
 day:   deep blue zenith -> pale blue -> warm peach horizon, soft cel clouds (2 tones).
 night: navy zenith -> violet horizon, stars.
-Colours are pre-compensated for worldkit's ACES tone map (lounge_colors.screen) and stored sRGB.
+Colours are stored sRGB as-is (the world uses toneMapping none).
 Run: blender -b --factory-startup -P sky_build.py -- <out_dir>
 """
 import os

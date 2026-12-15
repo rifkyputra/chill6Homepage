@@ -1,12 +1,12 @@
 // chill6 Lounge scene script (runs on the server and on every client).
 // Island model + sky, WIB day/night look, seats (4 benches + swing), the house door to the
 // journal and the mirror avatar switch. The plaza spawn is the world's `spawn` config, written from
-// models/spawn.json at deploy. Content only: no worldkit changes.
+// models/spawn.json at deploy. The world runs with toneMapping `none`, so colours show as baked.
 
-const HEADROOM = 2 // island.glb stores colours / 2 (glTF COLOR_0 is clamped to 1)
-const OUTLINE = 0.3 // ink = surface colour x this (outline base factor is ~0.02 in the GLB)
-const NIGHT_TOON = [0.3, 0.34, 0.56] // moonlit multiplier for toon surfaces
-const NIGHT_GLOW = 1.35 // lamps and windows read brighter against the dark
+const OUTLINE = 0.05 // ink = surface colour x this
+const NIGHT_TOON = [0.3, 0.34, 0.56] // moonlit multiplier for toon surfaces (shown as-is: no tone mapping)
+const NIGHT_GLOW = 1.1 // lamps and windows read brighter against the dark
+const EXIT = [0, -0.3, -0.8] // standing up: a step out in front of the seat (anchor space), down to the ground
 const JURNAL = 'https://chill6.space/jurnal'
 const SEATS = ['seat_bench_1', 'seat_bench_2', 'seat_bench_3', 'seat_bench_4', 'seat_swing']
 const SWING_LOCAL = new Vector3(0, -1.965, 0) // board top, below the pivot (see island_build.py)
@@ -79,15 +79,14 @@ if (world.isClient) {
   sky.fogFar = 900
   app.add(sky)
 
-  // materials by role: Toon (white factor), Glow (tagged 0.5 by island_build.py), Outline (dark)
-  const mats = { toon: [], glow: [], outline: [] }
+  // materials by name (island_build.py): Toon, Glow, Outline
+  const mats = { Toon: [], Glow: [], Outline: [] }
   const seen = new Set()
   app.traverse(node => {
     const mat = node.material
     if (!mat || seen.has(mat.id)) return
     seen.add(mat.id)
-    const r = mat.color.r
-    mats[r > 0.9 ? 'toon' : r > 0.4 ? 'glow' : 'outline'].push(mat)
+    mats[mat.name]?.push(mat)
   })
 
   // WIB time; ?jam=0..23 overrides it for testing
@@ -103,9 +102,9 @@ if (world.isClient) {
     if (isNight === night) return
     night = isNight
     const t = night ? NIGHT_TOON : [1, 1, 1]
-    for (const mat of mats.toon) mat.color.setRGB(t[0] * HEADROOM, t[1] * HEADROOM, t[2] * HEADROOM)
-    for (const mat of mats.glow) mat.color.setScalar(HEADROOM * (night ? NIGHT_GLOW : 1))
-    for (const mat of mats.outline) mat.color.setRGB(t[0] * OUTLINE, t[1] * OUTLINE, t[2] * OUTLINE)
+    for (const mat of mats.Toon) mat.color.setRGB(t[0], t[1], t[2])
+    for (const mat of mats.Glow) mat.color.setScalar(night ? NIGHT_GLOW : 1)
+    for (const mat of mats.Outline) mat.color.setRGB(t[0] * OUTLINE, t[1] * OUTLINE, t[2] * OUTLINE)
     sky.bg = (night ? props.skyNight : props.skyDay)?.url
     sky.sunIntensity = night ? 0.35 : 1.2
     sky.sunColor = night ? '#8fa2ff' : '#ffffff'
@@ -113,20 +112,7 @@ if (world.isClient) {
   }
   applyLook()
 
-  // seats
-  // the anchor sits inside the seat's collider: step the player out in front of it, facing away
-  const standMat = new Matrix4()
-  const standQuat = new Quaternion()
-  const standUp = (me, seat) => {
-    anchors[seat].getWorldMatrix(standMat)
-    const pos = new Vector3().setFromMatrixPosition(standMat)
-    const fwd = new Vector3(0, 0, -1).applyQuaternion(standQuat.setFromRotationMatrix(standMat))
-    fwd.y = 0
-    fwd.normalize()
-    pos.addScaledVector(fwd, 0.8)
-    pos.y -= 0.3
-    me.teleport(pos, Math.atan2(-fwd.x, -fwd.z))
-  }
+  // seats (the anchor sits inside the seat's collider; `exit` steps the player out in front of it)
   let seatMap = { ...(app.state.seats || {}) }
   let sitting = null
   const seatActions = {}
@@ -141,11 +127,11 @@ if (world.isClient) {
         anchor: anchors[mine],
         emote: props.sit?.url,
         cancellable: true,
+        exit: EXIT,
         onEnd: () => {
           if (sitting !== mine) return
           sitting = null
           app.send('stand', mine)
-          standUp(me, mine)
         },
       })
     } else if (!mine && sitting) {

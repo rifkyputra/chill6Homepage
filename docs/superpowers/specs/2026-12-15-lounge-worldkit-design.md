@@ -69,7 +69,7 @@ flowchart LR
 - `apps/scene/` — the scene app: `blueprint.json` + `script.js` (seats, swing, house door, sky by WIB time).
 - `scripts/pack.mjs` — builds `.hyp` files from `apps/*` + models (format: worldkit
   `docs/supported-files/hyp-format.md`). `deploy/` — `bundle.sh` (build the bundle), `deploy.sh` (run on sumo),
-  `lounge.service`, `world-config.mjs` (spawn + settings).
+  `lounge.service`. Spawn and settings are written with worldkit's `npm run world:config`.
 - `qa/` — asset QA reports (tris, materials, texture memory, size) produced by the Blender QA scripts.
 
 ### worldkit change (separate small PR, generic)
@@ -84,8 +84,8 @@ is "copy the .hyp, restart". No chill6 names enter worldkit.
 - **Seats:** named empties in `island.glb` (`seat_bench_*`, `seat_swing`) get an `anchor` and an `action`
   ("Duduk"). The client asks the server (`sit`); the server script owns occupancy (one player per seat, freed on
   `stand` and on `leave`) and broadcasts the seat map. The seated client calls
-  `player.applyEffect({anchor, emote: sit, cancellable: true})`; moving cancels it and steps the player 0.8 m in
-  front of the seat (the anchor sits inside the seat collider). The swing anchor rides on `swing_seat`, which
+  `player.applyEffect({anchor, emote: sit, cancellable: true, exit: [0, -0.3, -0.8]})`; moving cancels it and
+  worldkit's `exit` steps the player 0.8 m in front of the seat (the anchor sits inside the seat collider). The swing anchor rides on `swing_seat`, which
   swings while occupied, phased by network time so every client agrees.
 - **Sit emote:** worldkit has no built-in sit, so `blender/emote_build.py` authors one: a Mixamo-named rig of
   empties with identity rest rotations (no retarget error), a seated pose and a 4 s breathing loop, written as
@@ -114,18 +114,25 @@ is "copy the .hyp, restart". No chill6 names enter worldkit.
 
 Cel-shaded look (as built in step 3): `Toon` and `Glow` unlit materials read baked corner colours
 (`COLOR_0`); outlines are inverted hulls baked into the shared mesh data (material `Outline`), so
-instanced props keep one glTF mesh each. worldkit post-processes with ACES filmic, so colours are
-pre-compensated (`blender/lounge_colors.py`: palette as sRGB -> inverse ACES); glTF stores `COLOR_0` as
-normalized ushort, so stored colours are divided by `HEADROOM = 2` and the scene script multiplies every
-material colour by 2 on the client. The world setting `ao` is turned off (N8AO greys flat toon colours).
-Night: the script tints `Toon` materials (lamps and windows use `Glow` and stay bright). Skies are
+instanced props keep one glTF mesh each. The world setting `toneMapping` is `none`, so the palette (sRGB) is
+stored as its linear value and shows as authored (`blender/lounge_colors.py`). The world setting `ao` is turned
+off (N8AO greys flat toon colours). Night: the script finds the materials by `material.name` and tints `Toon`
+(lamps and windows use `Glow` and stay bright).
+
+Before worldkit had `toneMapping`, `material.name` and `exit` (worldkit PRs #3–#7, merged 2026-12-15),
+the Lounge worked around them: colours went through inverse ACES with a ×2 headroom, the Glow material was
+tagged with base colour 0.5, a custom `world-config.mjs` wrote the database, and standing up was a scripted
+teleport. All four were removed after the merge. Day looks identical (ground pixels match exactly); the
+outline factor was refitted to the old look (0.3 -> 0.05). Night cannot match the old ACES night with one
+multiplier per channel, so Rifky chose (2026-12-15) the original moonlit multiplier shown as-is: bluer and calmer
+than before. The day sky is slightly paler: it now shows its palette, which ACES used to clip. Skies are
 generated equirect PNGs (`blender/sky_build.py`). Avatars use MToon. worldkit keeps a loaded
 GLB's own material (`Stage.createMaterial` clones `raw`), and VRMs load through `@pixiv/three-vrm`; a spike
 (step 1) confirms both render as intended under worldkit's shadows before any full asset work.
 
 ### Hosting on sumo
 
-- Node 22.11.0, worldkit `feat/scene-hyp` until PR #2 merges, then `main`. `.env`: strong `JWT_SECRET`, `ADMIN_CODE`, `PORT=3110`,
+- Node 22.11.0, worldkit `main`. `.env`: strong `JWT_SECRET`, `ADMIN_CODE`, `PORT=3110`,
   `PHYSICS=off` (server), low `TICK_HZ`/`NETWORK_HZ`, `SCENE_HYP` pointing at the lounge scene. Secrets stay
   in the sumo `.env` (mode 600), never in git.
 - Runs as a systemd user service with lingering, memory cap (`MemoryMax=600M`) so it cannot starve BB and

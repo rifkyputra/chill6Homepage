@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the deploy bundle for deploy.sh: lounge.hyp + deploy/ + the files world-config.mjs reads.
+# Build the deploy bundle for deploy.sh: lounge.hyp + deploy/ + spawn.json and cowok.vrm (world:config).
 # Usage: deploy/bundle.sh <out.tgz>   (needs node on PATH; run from anywhere)
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"

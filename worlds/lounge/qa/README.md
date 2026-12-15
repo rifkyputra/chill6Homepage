@@ -26,3 +26,17 @@ Local worldkit (feat/scene-hyp build, port 3102), two browser players plus a 390
 - Door: "Masuk ke Jurnal" navigated to https://chill6.space/jurnal.
 - Night (`?jam=21`): starry sky, toon tint, glowing lamps and windows, darker avatars.
 Not tested: real touch controls on a phone (headless browser has no touch), more than two players, seat races.
+
+## Workarounds removed (2026-12-15, worldkit main @ 0ddbb13)
+
+Local worldkit `main` build, port 3130, `toneMapping: none`:
+- Day vs the old ACES build, same camera: ground pixels identical (linear ratio 1.0 per channel). The sky is
+  slightly paler: it now shows its palette.
+- Night: Rifky picked option B, the original moonlit multiplier `[0.3, 0.34, 0.56]` shown as-is.
+- Materials found by `material.name` (Toon, Glow, Outline); island.glb no longer tags Glow.
+- Standing up uses `exit: [0, -0.3, -0.8]`. Bench 1: from the anchor at (4.51, 1.74, 6.55) to the ground in
+  front, facing the seat's forward. Swing, while swinging: from (-12.32, 3.42, 1.91) to the ground at
+  (-11.88, 2.48, 2.71). Both grounded.
+- `deploy.sh`'s `world:config` lines, run against a copy of the world DB: spawn and settings written,
+  `toneMapping: none`.
+- No browser or server errors (only the usual SES lockdown warnings).
