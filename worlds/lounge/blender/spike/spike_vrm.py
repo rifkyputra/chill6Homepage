@@ -3,6 +3,7 @@
 Rigid-skinned primitive body on the VRM add-on's basic humanoid armature. Not the final avatar.
 Run: blender -b -P spike_vrm.py -- <out_dir>     (needs the VRM extension, so no --factory-startup)
 """
+import os
 import sys
 import addon_utils
 import bpy
@@ -115,11 +116,16 @@ mod.object = arm
 meta = arm.data.vrm_addon_extension.vrm1.meta
 meta.vrm_name = "Lounge spike"
 meta.authors.add().value = "chill6"
-arm.data.vrm_addon_extension.spec_version = "1.0"
+SPEC = os.environ.get("VRM_SPEC", "1.0")
+arm.data.vrm_addon_extension.spec_version = SPEC
+if SPEC == "0.0":
+    m0 = arm.data.vrm_addon_extension.vrm0.meta
+    m0.title = "Lounge spike"
+    m0.author = "chill6"
 
 bpy.ops.object.select_all(action="DESELECT")
 arm.select_set(True)
 bpy.context.view_layer.objects.active = arm
-res = bpy.ops.export_scene.vrm(filepath=f"{OUT}/spike_avatar.vrm", ignore_warning=True)
-print("EXPORTED", res, f"{OUT}/spike_avatar.vrm")
+res = bpy.ops.export_scene.vrm(filepath=f"{OUT}/spike_avatar{os.environ.get('VRM_SPEC', '')}.vrm", ignore_warning=True)
+print("EXPORTED", res, f"{OUT}/spike_avatar{os.environ.get('VRM_SPEC', '')}.vrm")
 bpy.ops.wm.save_as_mainfile(filepath=f"{OUT}/spike_avatar.blend")
