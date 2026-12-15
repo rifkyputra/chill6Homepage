@@ -6,6 +6,8 @@
 const OUTLINE = 0.05 // ink = surface colour x this
 const NIGHT_TOON = [0.3, 0.34, 0.56] // moonlit multiplier for toon surfaces (shown as-is: no tone mapping)
 const NIGHT_GLOW = 1.1 // lamps and windows read brighter against the dark
+// moonlight on avatars (the only lit surfaces): NIGHT_TOON's hue, a little brighter than the island so players read
+const NIGHT_SUN = { color: '#c2cdff', intensity: 0.9 }
 const EXIT = [0, -0.3, -0.8] // standing up: a step out in front of the seat (anchor space), down to the ground
 const JURNAL = 'https://chill6.space/jurnal'
 const SEATS = ['seat_bench_1', 'seat_bench_2', 'seat_bench_3', 'seat_bench_4', 'seat_swing']
@@ -106,8 +108,8 @@ if (world.isClient) {
     for (const mat of mats.Glow) mat.color.setScalar(night ? NIGHT_GLOW : 1)
     for (const mat of mats.Outline) mat.color.setRGB(t[0] * OUTLINE, t[1] * OUTLINE, t[2] * OUTLINE)
     sky.bg = (night ? props.skyNight : props.skyDay)?.url
-    sky.sunIntensity = night ? 0.35 : 1.2
-    sky.sunColor = night ? '#8fa2ff' : '#ffffff'
+    sky.sunIntensity = night ? NIGHT_SUN.intensity : 1.2
+    sky.sunColor = night ? NIGHT_SUN.color : '#ffffff'
     sky.fogColor = night ? '#1d2448' : '#9fd3f7'
   }
   applyLook()

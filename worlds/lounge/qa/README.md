@@ -36,6 +36,7 @@ Local worldkit `main` build, port 3130, `toneMapping: none`:
 - Day vs the old ACES build, same camera: ground pixels identical (linear ratio 1.0 per channel). The sky is
   slightly paler: it now shows its palette.
 - Night: Rifky picked option B, the original moonlit multiplier `[0.3, 0.34, 0.56]` shown as-is.
+- Avatar moonlight (2026-12-16, Rifky picked 0.9): the night sun lights only the avatars; `#c2cdff` at 0.9 keeps the island's hue (0.35 at `#8fa2ff` left them near-black next to the island).
 - Materials found by `material.name` (Toon, Glow, Outline); island.glb no longer tags Glow.
 - Standing up uses `exit: [0, -0.3, -0.8]`. Bench 1: from the anchor at (4.51, 1.74, 6.55) to the ground in
   front, facing the seat's forward. Swing, while swinging: from (-12.32, 3.42, 1.91) to the ground at
