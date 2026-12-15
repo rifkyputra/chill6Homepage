@@ -11,10 +11,13 @@ Budgets (design doc): island + props 73,264 visual tris (≤ 90k), island.glb 2.
 
 ## Avatars (step 4)
 
-`cowok_rig_check.json`, `cewek_rig_check.json`: `blender-character-rigging` `rig_check --profile game` on Body + Parts,
-both pass with no errors. `bind_mesh` (bone heat, auto) left 0 unweighted vertices, max 4 influences. Triangles:
-cowok 4,462, cewek 4,894 (budget 18k); 9 MToon materials each; VRM files 0.2 MB. Exported as VRM 0.0: worldkit
-animates it correctly (VRM 1.0 exports from Blender stayed in T-pose with twisted bones).
+Blocky-chibi restyle (Rifky approved 2026-12-15). `cowok_rig_check.json`, `cewek_rig_check.json`:
+`blender-character-rigging` `rig_check --profile game` on the exported Avatar mesh, both pass with no errors or
+warnings: 0 unweighted vertices, none over 4 influences (every block is rigid on one bone; finger bones carry no
+weights, as the hands are single blocks). Triangles: cowok 3,332, cewek 3,628 (budget 18k); 9 MToon materials each;
+VRM files 0.4 MB. Exported as VRM 0.0: worldkit animates it correctly (VRM 1.0 exports from Blender stayed in
+T-pose with twisted bones). Checked in a local Lounge (worldkit main, 667x375 viewport, `?jam=12` and night) from
+the same camera as the previous anime avatars: walk and idle animations play, faces read at play distance.
 
 ## Scene script (step 5)
 
@@ -40,3 +43,20 @@ Local worldkit `main` build, port 3130, `toneMapping: none`:
 - `deploy.sh`'s `world:config` lines, run against a copy of the world DB: spawn and settings written,
   `toneMapping: none`.
 - No browser or server errors (only the usual SES lockdown warnings).
+
+## 5-bot load test on sumo (2026-12-15, 19:51–20:01 WIB)
+
+worldkit `main` @ 0ddbb13, `lounge.service` (MemoryMax 600M). Five headless Chromium players joined
+https://lounge.chill6.space through the tunnel, walked at random and each sent one chat line, 19:52:23–19:57:25 WIB.
+A sampler on sumo read the service every 5 s (`lounge-load-sampler.sh`; CSV in the PERS-39 thread).
+
+| Phase | Service memory (median / max) | Node RSS (median / max) | CPU median | WebSockets |
+|---|---|---|---|---|
+| idle | 184 / 192 MB | 218 / 226 MB | 0.4 % | 0 |
+| 5 bots | 209 / 210 MB | 243 / 244 MB | 1.4 % | 5 |
+| after | 223 MB | 258 MB | 0.4 % | 0 |
+
+Acceptance 7 holds: idle RSS is under 300 MB, and service memory stays far under the 600 MB cap with 5 bots.
+Memory rises in steps when clients first load (+24 MB for the 5 bots; +14 MB when one more visitor loaded at 19:58)
+and V8 does not hand it back after they leave. That is not a leak, but worth watching across a few days.
+worldkit's own node client (`agent.mjs`) could not be used: its bundle needs browser globals and a viewport.

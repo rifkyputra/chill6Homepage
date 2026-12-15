@@ -1,12 +1,13 @@
-"""Lounge anime avatars (PERS-39 step 4): cowok and cewek, VRM 0.0 with MToon.
+"""Lounge blocky-chibi avatars: cowok and cewek, VRM 0.0 with MToon.
+
+Every block is rigid on its bone (weight 1.0, R15-like), so there is no heat binding or weight painting.
 
 Stages (style sheet: worlds/lounge/docs/roster.md):
-  build  <id> <out_dir>                -> <out_dir>/<id>_build.blend   (armature, Body for heat binding, rigid parts)
-  (then blender-character-rigging bind_mesh on Body -> <id>_bound.blend, and rig_check)
-  export <id> <bound.blend> <out_dir>  -> <out_dir>/<id>.vrm, <id>.blend
-  render <id> <blend> <out_dir>        -> <out_dir>/<id>_{front,three_quarter,side,back}.png (EEVEE review shots)
+  build  <id> <out_dir>                -> <out_dir>/<id>_build.blend   (armature + Parts)
+  export <id> <build.blend> <out_dir>  -> <out_dir>/<id>.vrm, <id>.blend   (then rig_check on <id>.blend)
+  render <id> <blend> <out_dir>        -> <out_dir>/<id>_{front,three_quarter,side,back,face}.png (EEVEE review shots)
 
-Run: blender -b -P avatar_build.py -- <stage> ...   (needs the VRM extension, so no --factory-startup)
+Run: blender -b -P avatar_build.py -- <stage> ...   (needs the VRM extension)
 """
 import sys
 import math
@@ -15,7 +16,6 @@ import addon_utils
 import bpy
 import bmesh
 from mathutils import Vector, Matrix
-from mathutils.bvhtree import BVHTree
 
 ARGS = sys.argv[sys.argv.index("--") + 1:]
 addon_utils.enable("bl_ext.user_default.vrm", default_set=True)
@@ -23,18 +23,18 @@ addon_utils.enable("bl_ext.user_default.vrm", default_set=True)
 MATS = ["skin", "hair", "clothA", "clothB", "accent", "shoe", "eye", "white", "ink"]
 NO_OUTLINE = {"eye", "white", "ink"}
 
+# Blocky-chibi (Rifky 2026-12-15): Roblox-like blocky bodies, about 3.5 heads tall, simple faces, T-shirt and
+# trousers/skirt, chunky accessory hair. Own designs: no Roblox faces, items or default colours.
 CHARS = {
     "cowok": dict(
-        height=1.62, title="chill6 Cowok",
-        colors=dict(skin="#ffd9bf", hair="#4a3128", clothA="#ff9a3c", clothB="#3c4a78", accent="#ffffff",
-                    shoe="#f4f4f4", eye="#6b4a2e", white="#ffffff", ink="#2a1d22"),
-        hair="spiky", outfit="hoodie",
+        height=1.55, title="chill6 Cowok",
+        colors=dict(skin="#ffd2b0", hair="#4a3128", clothA="#ff9a3c", clothB="#3c5a9a", accent="#fff6d6",
+                    shoe="#f4f4f4", eye="#2a1d22", white="#ffffff", ink="#2a1d22"),
     ),
     "cewek": dict(
-        height=1.55, title="chill6 Cewek",
-        colors=dict(skin="#ffe0cc", hair="#5a3050", clothA="#ffffff", clothB="#2f3f7a", accent="#ff7a8a",
-                    shoe="#7a3a2e", eye="#8a4cc0", white="#ffffff", ink="#2a1d22"),
-        hair="long", outfit="sailor",
+        height=1.50, title="chill6 Cewek",
+        colors=dict(skin="#ffdcc6", hair="#5a3050", clothA="#ffb8cf", clothB="#2f3f7a", accent="#ff5a7a",
+                    shoe="#ffffff", eye="#2a1d22", white="#ffffff", ink="#2a1d22"),
     ),
 }
 
@@ -73,26 +73,6 @@ class Part:
             f.smooth = smooth
         return verts
 
-    def ball(self, c, r, mat, group, squash=(1, 1, 1), seg=(16, 10), rot=None):
-        res = bmesh.ops.create_uvsphere(self.bm, u_segments=seg[0], v_segments=seg[1], radius=r)
-        v = res["verts"]
-        bmesh.ops.scale(self.bm, verts=v, vec=squash)
-        if rot is not None:
-            bmesh.ops.rotate(self.bm, verts=v, cent=(0, 0, 0), matrix=rot)
-        bmesh.ops.translate(self.bm, verts=v, vec=c)
-        return self._finish(v, mat, group)
-
-    def cone(self, base, tip, r1, r2, mat, group, seg=8, squash=1.0):
-        d = Vector(tip) - Vector(base)
-        res = bmesh.ops.create_cone(self.bm, cap_ends=True, segments=seg, radius1=r1, radius2=r2, depth=d.length)
-        v = res["verts"]
-        bmesh.ops.scale(self.bm, verts=v, vec=(1, squash, 1))
-        bmesh.ops.translate(self.bm, verts=v, vec=(0, 0, d.length / 2))
-        rot = Vector((0, 0, 1)).rotation_difference(d.normalized()).to_matrix()
-        bmesh.ops.rotate(self.bm, verts=v, cent=(0, 0, 0), matrix=rot)
-        bmesh.ops.translate(self.bm, verts=v, vec=base)
-        return self._finish(v, mat, group)
-
     def box(self, c, s, mat, group, rot=None):
         res = bmesh.ops.create_cube(self.bm, size=1)
         v = res["verts"]
@@ -116,6 +96,53 @@ class Part:
         bmesh.ops.translate(self.bm, verts=v, vec=at)
         return self._finish(v, mat, group, smooth=False)
 
+    def _merge(self, tmp, mat, group, smooth=False):
+        """Copy a temporary bmesh into this part with one material and one bone."""
+        g = self.gi(group) if group else None
+        vmap = {}
+        for v in tmp.verts:
+            nv = self.bm.verts.new(v.co)
+            if g is not None:
+                nv[self.deform][g] = 1.0
+            vmap[v] = nv
+        out = []
+        for f in tmp.faces:
+            nf = self.bm.faces.new([vmap[v] for v in f.verts])
+            nf.material_index = MATS.index(mat)
+            nf.smooth = smooth
+            out.append(nf)
+        tmp.free()
+        return list(vmap.values())
+
+    def rbox(self, c, s, mat, group, bevel=0.03, rot=None):
+        """Box with rounded (bevelled) edges: the blocky-chibi building block."""
+        tmp = bmesh.new()
+        bmesh.ops.create_cube(tmp, size=1)
+        bmesh.ops.scale(tmp, verts=tmp.verts, vec=s)
+        if bevel > 0:
+            bmesh.ops.bevel(tmp, geom=list(tmp.edges), offset=min(bevel, min(s) * 0.45), segments=2, profile=0.5, affect="EDGES")
+        if rot is not None:
+            bmesh.ops.rotate(tmp, verts=tmp.verts, cent=(0, 0, 0), matrix=rot)
+        bmesh.ops.translate(tmp, verts=tmp.verts, vec=c)
+        return self._merge(tmp, mat, group)
+
+    def arc(self, c, r, a0, a1, width, mat, group, seg=10):
+        """A flat curved stroke facing -Y (a smile, a lash), centred on c in the XZ plane."""
+        tmp = bmesh.new()
+        inner, outer = [], []
+        for i in range(seg + 1):
+            a = a0 + (a1 - a0) * i / seg
+            d = Vector((math.cos(a), 0, math.sin(a)))
+            inner.append(tmp.verts.new(Vector(c) + d * (r - width / 2)))
+            outer.append(tmp.verts.new(Vector(c) + d * (r + width / 2)))
+        for i in range(seg):
+            tmp.faces.new((inner[i], inner[i + 1], outer[i + 1], outer[i]))
+        bmesh.ops.recalc_face_normals(tmp, faces=tmp.faces)
+        for f in tmp.faces:
+            if f.normal.y > 0:
+                f.normal_flip()
+        return self._merge(tmp, mat, group)
+
     def to_object(self, name, arm):
         me = bpy.data.meshes.new(name)
         self.bm.to_mesh(me)
@@ -135,277 +162,175 @@ def bone_name(arm, human):
 def build(cid, out_dir):
     ch = CHARS[cid]
     H = ch["height"]
-    S = H / 1.6
+    S = H / 1.55
+    girl = cid == "cewek"
     bpy.ops.wm.read_homefile(use_empty=True)
     bpy.ops.icyp.make_basic_armature(tall=H, head_ratio=6.0)
     arm = next(o for o in bpy.context.scene.objects if o.type == "ARMATURE")
     arm.name = "Armature"
     B = lambda h: bone_name(arm, h)  # noqa: E731
 
-    # anime proportions: short neck, big head (the generated rig has a long neck and a small head)
+    # layout (metres at S = 1), Blender Z up, facing -Y, T-pose
+    hip_z, knee_z, ankle_z = 0.56 * S, 0.30 * S, 0.11 * S
+    waist_z, torso_top = 0.70 * S, 1.09 * S
+    head_bot = torso_top + 0.03 * S
+    HH, HW, HD = H - head_bot, 0.47 * S, 0.43 * S          # head box
+    hcz = head_bot + HH / 2
+    TW, TD = 0.50 * S, 0.27 * S                             # torso
+    LX, LW = 0.125 * S, 0.235 * S                           # leg centre x, leg width
+    sh_z, AW = torso_top - 0.125 * S, 0.22 * S              # shoulder line, arm thickness
+    ax0, elb, wri, hnd = TW / 2, TW / 2 + 0.27 * S, TW / 2 + 0.49 * S, TW / 2 + 0.58 * S
+
     bpy.context.view_layer.objects.active = arm
     bpy.ops.object.mode_set(mode="EDIT")
     eb = arm.data.edit_bones
-    shoulder_z = eb[B("chest")].tail.z
-    neck_top = shoulder_z + 0.07 * S
-    eb[B("neck")].head.z = shoulder_z
-    eb[B("neck")].tail.z = neck_top
-    eb[B("head")].head.z = neck_top
-    eb[B("head")].tail.z = H
-    R = 0.155 * S                       # head radius
-    hc = Vector((0, 0.005, neck_top + R * 0.92))
-    for side in ("left", "right"):
+
+    def place(h, head, tail):
+        name = B(h)
+        if not name or name not in eb:
+            return
+        e = eb[name]
+        old = e.head.copy()
+        e.head, e.tail = Vector(head), Vector(tail)
+        return old
+
+    place("hips", (0, 0, hip_z), (0, 0, waist_z))
+    place("spine", (0, 0, waist_z), (0, 0, 0.86 * S))
+    place("chest", (0, 0, 0.86 * S), (0, 0, torso_top - 0.03 * S))
+    try:
+        place("upper_chest", (0, 0, torso_top - 0.03 * S), (0, 0, torso_top))
+    except AttributeError:
+        pass
+    place("neck", (0, 0, torso_top - 0.02 * S), (0, 0, head_bot + 0.02 * S))
+    place("head", (0, 0, head_bot + 0.02 * S), (0, 0, H))
+    for side, sg in (("left", 1), ("right", -1)):
+        try:
+            place(f"{side}_shoulder", (sg * 0.06 * S, 0, sh_z), (sg * ax0, 0, sh_z))
+        except AttributeError:
+            pass
+        place(f"{side}_upper_arm", (sg * ax0, 0, sh_z), (sg * elb, 0, sh_z))
+        place(f"{side}_lower_arm", (sg * elb, 0, sh_z), (sg * wri, 0, sh_z))
+        old = place(f"{side}_hand", (sg * wri, 0, sh_z), (sg * hnd, 0, sh_z))
+        # fingers ride along with the hand (unweighted, kept tidy inside the hand block)
+        hb = eb[B(f"{side}_hand")]
+        for child in hb.children_recursive:
+            off = hb.head - old
+            child.head += off
+            child.tail += off
+        place(f"{side}_upper_leg", (sg * LX, 0, hip_z), (sg * LX, 0, knee_z))
+        place(f"{side}_lower_leg", (sg * LX, 0, knee_z), (sg * LX, 0, ankle_z))
+        place(f"{side}_foot", (sg * LX, 0, ankle_z), (sg * LX, -0.13 * S, 0.03 * S))
+        try:
+            place(f"{side}_toes", (sg * LX, -0.13 * S, 0.03 * S), (sg * LX, -0.19 * S, 0.03 * S))
+        except AttributeError:
+            pass
         e = eb[B(f"{side}_eye")]
-        sx = 0.058 * S * (1 if side == "left" else -1)
-        e.head = (sx, -R * 0.6, hc.z - 0.015 * S)
-        e.tail = (sx, -R * 0.6 - 0.03, hc.z - 0.015 * S)
-    pos = {k: (eb[B(k)].head.copy(), eb[B(k)].tail.copy()) for k in [
-        "hips", "spine", "chest", "neck", "head", "left_upper_arm", "left_lower_arm", "left_hand",
-        "right_upper_arm", "right_lower_arm", "right_hand", "left_upper_leg", "left_lower_leg", "left_foot",
-        "right_upper_leg", "right_lower_leg", "right_foot", "left_toes"]}
+        e.head = (sg * 0.09 * S, -HD / 2 + 0.02, hcz)
+        e.tail = (sg * 0.09 * S, -HD / 2 - 0.01, hcz)
     bpy.ops.object.mode_set(mode="OBJECT")
 
-    # -------------------------------------------------- Body (heat-bound): torso, neck, arms, legs via Skin
-    bm = bmesh.new()
-    radii = []
-
-    def vert(p, rx, ry=None):
-        v = bm.verts.new(p)
-        radii.append((rx, ry if ry is not None else rx))
-        return v
-
-    def chain(points):
-        vs = [vert(p, *r) for p, r in points]
-        for a, b in zip(vs, vs[1:]):
-            bm.edges.new((a, b))
-        return vs
-
-    hip_z = pos["hips"][0].z
-    girl = cid == "cewek"
-    torso = chain([
-        ((0, 0, hip_z - 0.05 * S), (0.125 * S, 0.095 * S)),
-        ((0, 0, hip_z + 0.06 * S), (0.13 * S if girl else 0.125 * S, 0.095 * S)),
-        ((0, 0, hip_z + 0.22 * S), (0.10 * S if girl else 0.11 * S, 0.08 * S)),
-        ((0, 0, shoulder_z - 0.12 * S), (0.125 * S if girl else 0.14 * S, 0.095 * S)),
-        ((0, 0, shoulder_z - 0.02 * S), (0.12 * S if girl else 0.135 * S, 0.085 * S)),
-        ((0, 0, shoulder_z + 0.02 * S), (0.05 * S, 0.05 * S)),
-        ((0, 0, neck_top + 0.02 * S), (0.042 * S, 0.042 * S)),
-    ])
-    for side in ("left", "right"):
-        sgn = 1 if side == "left" else -1
-        ua, la, hd = pos[f"{side}_upper_arm"], pos[f"{side}_lower_arm"], pos[f"{side}_hand"]
-        sh = vert((sgn * 0.12 * S, 0, shoulder_z - 0.02 * S), 0.055 * S)
-        bm.edges.new((torso[4], sh))
-        el = vert(la[0], 0.038 * S)
-        wr = vert(hd[0] - Vector((sgn * 0.01, 0, 0)), 0.03 * S)
-        bm.edges.new((sh, el))
-        bm.edges.new((el, wr))
-        ul, ll, ft = pos[f"{side}_upper_leg"], pos[f"{side}_lower_leg"], pos[f"{side}_foot"]
-        hp = vert((ul[0].x, 0, hip_z - 0.07 * S), 0.082 * S, 0.085 * S)
-        kn = vert(ll[0], 0.055 * S)
-        an = vert(ft[0] + Vector((0, 0, 0.02 * S)), 0.04 * S)
-        bm.edges.new((torso[0], hp))
-        bm.edges.new((hp, kn))
-        bm.edges.new((kn, an))
-    me = bpy.data.meshes.new("Body")
-    bm.to_mesh(me)
-    bm.free()
-    body = bpy.data.objects.new("Body", me)
-    bpy.context.scene.collection.objects.link(body)
-    skin_mod = body.modifiers.new("Skin", "SKIN")
-    skin_mod.use_smooth_shade = True
-    for i, r in enumerate(radii):
-        me.skin_vertices[0].data[i].radius = r
-    me.skin_vertices[0].data[0].use_root = True
-    sub = body.modifiers.new("Sub", "SUBSURF")
-    sub.levels = 1
-    sub.render_levels = 1
-    bpy.context.view_layer.objects.active = body
-    body.select_set(True)
-    bpy.ops.object.modifier_apply(modifier="Skin")
-    bpy.ops.object.modifier_apply(modifier="Sub")
-    body.select_set(False)
-
-    # outfit colours on the body by region
-    def body_mat(c):
-        ax, az = abs(c.x), c.z
-        on_arm = ax > 0.13 * S and az > shoulder_z - 0.12 * S
-        if on_arm:
-            sleeve_end = 0.22 * S if girl else pos["left_hand"][0].x - 0.03 * S  # short sleeves / long hoodie sleeves
-            return "clothA" if ax < sleeve_end else "skin"
-        if az > shoulder_z + 0.005 * S:
-            return "skin"  # neck
-        if girl:
-            if az > hip_z - 0.02 * S:
-                return "clothA"
-            knee = pos["left_lower_leg"][0].z
-            return "clothB" if az < knee + 0.01 * S else "skin"
-        return "clothA" if az > hip_z + 0.01 * S else "clothB"
-
-    for p in me.polygons:
-        p.material_index = MATS.index(body_mat(p.center))
-        p.use_smooth = True
-
-    # -------------------------------------------------- rigid parts
     P = Part()
-    head = B("head")
-    head_verts = P.ball(hc, R, "skin", head, squash=(1.0, 0.98, 1.02), seg=(28, 18))
-    for v in head_verts:   # anime jaw: taper the lower half to a soft point, pull the chin a touch forward
-        d = v.co - hc
-        if d.z < 0:
-            t = min(1.0, -d.z / R)
-            v.co.x = hc.x + d.x * (1 - 0.38 * t ** 1.4)
-            v.co.y = hc.y + d.y * (1 - 0.22 * t) - 0.012 * S * t * t
-            v.co.z = hc.z + d.z * 1.08
-    for sgn in (1, -1):    # ears
-        P.ball(hc + Vector((sgn * R * 0.95, 0.01 * S, -0.02 * S)), 0.03 * S, "skin", head, squash=(0.5, 0.8, 1.2), seg=(10, 6))
-
-    # face features: project onto the head surface
-    head_bm = bmesh.new()
-    vmap = {}
-    for v in head_verts:
-        vmap[v] = head_bm.verts.new(v.co)
-    for f in {f for v in head_verts for f in v.link_faces}:
-        head_bm.faces.new([vmap[v] for v in f.verts])
-    head_bm.normal_update()
-    tree = BVHTree.FromBMesh(head_bm)
-
-    def on_face(x, z, lift):
-        hit, n, _, _ = tree.ray_cast(Vector((x, -1.0, z)), Vector((0, 1, 0)))
-        return hit + n * lift, n
-
+    head, neck, chest, hips = B("head"), B("neck"), B("chest"), B("hips")
     c = ch["colors"]
-    ez = hc.z - 0.024 * S
-    for sgn in (1, -1):
-        ex = sgn * 0.058 * S
-        p, n = on_face(ex, ez, 0.0012)
-        P.disc(p, n, 0.050 * S, 0.060 * S, "white", head)
-        p, n = on_face(ex - sgn * 0.002 * S, ez - 0.004 * S, 0.0024)
-        P.disc(p, n, 0.040 * S, 0.054 * S, "eye", head)
-        p, n = on_face(ex - sgn * 0.002 * S, ez - 0.006 * S, 0.0034)
-        P.disc(p, n, 0.019 * S, 0.028 * S, "ink", head)
-        p, n = on_face(ex + sgn * 0.008 * S, ez + 0.011 * S, 0.0044)
-        P.disc(p, n, 0.014 * S, 0.015 * S, "white", head)
-        p, n = on_face(ex - sgn * 0.009 * S, ez - 0.017 * S, 0.0044)
-        P.disc(p, n, 0.006 * S, 0.006 * S, "white", head)                         # small lower highlight
-        p, n = on_face(ex, ez + 0.03 * S, 0.0040)
-        P.disc(p, n, 0.058 * S, 0.010 * S, "ink", head, tilt=sgn * 0.10)           # upper lash line, outer end up
+    fy = -HD / 2 - 0.0015            # face plane, just in front of the head box
+
+    # head, neck
+    P.rbox((0, 0, hcz), (HW, HD, HH), "skin", head, bevel=0.085 * S)
+    P.rbox((0, 0, torso_top + 0.01 * S), (0.16 * S, 0.14 * S, 0.08 * S), "skin", neck, bevel=0.02 * S)
+
+    # face (simple): two tall eyes with a highlight, brows, a smile; cewek: lashes and blush
+    ez = hcz - 0.01 * S
+    for sg in (1, -1):
+        ex = sg * 0.095 * S
+        P.disc((ex, fy, ez), (0, -1, 0), 0.062 * S, 0.092 * S, "eye", head)
+        P.disc((ex + sg * 0.012 * S, fy - 0.0012, ez + 0.022 * S), (0, -1, 0), 0.022 * S, 0.026 * S, "white", head)
+        P.disc((ex - sg * 0.012 * S, fy - 0.0012, ez - 0.026 * S), (0, -1, 0), 0.010 * S, 0.010 * S, "white", head)
+        P.disc((ex, fy, ez + 0.08 * S), (0, -1, 0), 0.06 * S, 0.012 * S, "hair", head, tilt=sg * 0.12)
         if girl:
-            p, n = on_face(ex + sgn * 0.03 * S, ez + 0.032 * S, 0.0042)
-            P.disc(p, n, 0.016 * S, 0.007 * S, "ink", head, tilt=sgn * 0.55)       # lash flick at the outer corner
-        p, n = on_face(ex, ez + 0.058 * S, 0.0015)
-        P.disc(p, n, 0.036 * S, 0.0065 * S, "hair", head, tilt=sgn * 0.06)         # brow, relaxed
-        if girl:
-            p, n = on_face(sgn * 0.083 * S, ez - 0.045 * S, 0.0010)
-            P.disc(p, n, 0.034 * S, 0.014 * S, "accent", head)                     # blush
-    p, n = on_face(0, hc.z - 0.092 * S, 0.0012)
-    P.disc(p, n, 0.022 * S, 0.0065 * S, "ink", head)                               # mouth
+            P.arc((ex - sg * 0.004 * S, fy - 0.0008, ez + 0.005 * S), 0.048 * S, math.radians(40 if sg > 0 else 95), math.radians(85 if sg > 0 else 140), 0.012 * S, "ink", head, seg=6)
+            P.disc((sg * 0.16 * S, fy, ez - 0.065 * S), (0, -1, 0), 0.05 * S, 0.022 * S, "accent", head)
+    P.arc((0, fy, ez - 0.045 * S), 0.045 * S, math.radians(205), math.radians(335), 0.013 * S, "ink", head)
 
-    # hair cap
-    cap = P.ball(hc + Vector((0, 0.012 * S, 0.014 * S)), R * 1.075, "hair", head, seg=(28, 18))
-    kill = []
-    for v in cap:
-        d = v.co - hc
-        if (d.y < -R * 0.15 and d.z < R * 0.42) or (d.z < -R * (0.15 if not girl else 0.55) and d.y > -R * 0.1) or (d.z < -R * 0.5):
-            kill.append(v)
-    bmesh.ops.delete(P.bm, geom=kill, context="VERTS")
+    # torso: upper (shirt) on chest, lower (trousers or skirt waist) on hips
+    P.rbox((0, 0, (waist_z + torso_top) / 2), (TW, TD, torso_top - waist_z), "clothA", chest, bevel=0.035 * S)
+    P.rbox((0, 0, (hip_z + waist_z) / 2 + 0.005 * S), (TW - 0.01 * S, TD - 0.01 * S, waist_z - hip_z + 0.03 * S), "clothB", hips, bevel=0.03 * S)
+    gz = (waist_z + torso_top) / 2 + 0.03 * S
+    if girl:   # heart
+        for sg in (1, -1):
+            P.disc((sg * 0.028 * S, -TD / 2 - 0.002, gz + 0.012 * S), (0, -1, 0), 0.062 * S, 0.062 * S, "accent", chest)
+        P.box((0, -TD / 2 - 0.002, gz - 0.018 * S), (0.062 * S, 0.003, 0.062 * S), "accent", chest, rot=Matrix.Rotation(math.radians(45), 3, "Y"))
+    else:      # crescent moon: a pale disc with a shirt-coloured disc biting into it
+        P.disc((0, -TD / 2 - 0.002, gz), (0, -1, 0), 0.13 * S, 0.13 * S, "accent", chest)
+        P.disc((0.035 * S, -TD / 2 - 0.0035, gz + 0.025 * S), (0, -1, 0), 0.11 * S, 0.11 * S, "clothA", chest)
 
-    def strand(base_dir, tip, r1, group=head, seg=7, squash=0.6):
-        base = hc + Vector(base_dir).normalized() * R * 1.02
-        P.cone(base, tip, r1, 0.004 * S, "hair", group, seg=seg, squash=squash)
+    # arms: short sleeve over the shoulder, skin below, block hands
+    for side, sg in (("left", 1), ("right", -1)):
+        ua, la, hb = B(f"{side}_upper_arm"), B(f"{side}_lower_arm"), B(f"{side}_hand")
+        P.rbox((sg * (ax0 + elb) / 2, 0, sh_z), (elb - ax0, AW, AW), "skin", ua, bevel=0.03 * S)
+        P.rbox((sg * (ax0 + 0.075 * S), 0, sh_z), (0.16 * S, AW + 0.02 * S, AW + 0.02 * S), "clothA", ua, bevel=0.035 * S)
+        P.rbox((sg * (elb + wri) / 2, 0, sh_z), (wri - elb + 0.01 * S, AW - 0.01 * S, AW - 0.01 * S), "skin", la, bevel=0.03 * S)
+        P.rbox((sg * (wri + hnd) / 2 + sg * 0.005 * S, 0, sh_z), (hnd - wri, AW - 0.03 * S, AW - 0.02 * S), "skin", hb, bevel=0.035 * S)
 
-    # bangs over the forehead (both), stopping above the brows
-    for i, bx in enumerate([-0.7, -0.38, -0.08, 0.2, 0.5, 0.78]):
-        x = bx * R * 0.9
-        tip = Vector((x * 1.05 + (0.012 * S if i % 2 else -0.01 * S), -R * 1.02, ez + (0.07 if girl else 0.065) * S - (0.01 * S if i % 2 else 0)))
-        strand((bx * 0.7, -0.55, 0.65), tip, 0.05 * S if not girl else 0.055 * S)
-    if ch["hair"] == "spiky":
-        spikes = [((0.0, 0.2, 1.0), (0, 0.05, 0.62)), ((0.6, 0.1, 0.8), (0.55, 0.12, 0.45)), ((-0.6, 0.1, 0.8), (-0.55, 0.12, 0.45)),
-                  ((0.3, 0.7, 0.6), (0.3, 0.75, 0.15)), ((-0.3, 0.7, 0.6), (-0.3, 0.75, 0.15)), ((0.0, 0.9, 0.3), (0.0, 0.85, -0.25)),
-                  ((0.85, 0.3, 0.2), (0.92, 0.25, -0.35)), ((-0.85, 0.3, 0.2), (-0.92, 0.25, -0.35)),
-                  ((0.55, 0.65, -0.2), (0.5, 0.6, -0.62)), ((-0.55, 0.65, -0.2), (-0.5, 0.6, -0.62))]
-        for d, t in spikes:
-            tip = hc + Vector(t) * R * 1.55
-            strand(d, tip, 0.075 * S, seg=8, squash=0.75)
+    # legs and shoes
+    for side, sg in (("left", 1), ("right", -1)):
+        ul, ll, fb = B(f"{side}_upper_leg"), B(f"{side}_lower_leg"), B(f"{side}_foot")
+        x = sg * LX
+        P.rbox((x, 0, (knee_z + hip_z) / 2 + 0.01 * S), (LW, TD - 0.02 * S, hip_z - knee_z + 0.02 * S), "skin" if girl else "clothB", ul, bevel=0.03 * S)
+        P.rbox((x, 0, (ankle_z + knee_z) / 2 + 0.01 * S), (LW - 0.01 * S, TD - 0.03 * S, knee_z - ankle_z + 0.02 * S), "white" if girl else "clothB", ll, bevel=0.03 * S)
+        P.rbox((x, -0.025 * S, 0.075 * S), (LW + 0.01 * S, 0.31 * S, 0.15 * S), "shoe", fb, bevel=0.045 * S)
+        P.rbox((x, -0.025 * S, 0.012 * S), (LW + 0.015 * S, 0.315 * S, 0.024 * S), "ink" if not girl else "accent", fb, bevel=0.008 * S)
+
+    if girl:   # flared skirt on the hips, wide enough for walking legs
+        tmp = bmesh.new()
+        bmesh.ops.create_cone(tmp, cap_ends=False, segments=4, radius1=0.43 * S, radius2=0.36 * S, depth=0.24 * S)
+        bmesh.ops.rotate(tmp, verts=tmp.verts, cent=(0, 0, 0), matrix=Matrix.Rotation(math.radians(45), 3, "Z"))
+        bmesh.ops.scale(tmp, verts=tmp.verts, vec=(1.0, 0.62, 1.0))
+        bmesh.ops.translate(tmp, verts=tmp.verts, vec=(0, 0, waist_z - 0.11 * S))
+        P._merge(tmp, "clothB", hips)
+
+    # hair as a chunky accessory: cap over top/back, fringe blocks
+    top = H
+    P.rbox((0, 0.015 * S, top - 0.075 * S), (HW + 0.04 * S, HD + 0.05 * S, 0.17 * S), "hair", head, bevel=0.07 * S)
+    P.rbox((0, HD / 2 - 0.02 * S, hcz + 0.02 * S), (HW + 0.04 * S, 0.1 * S, HH * 0.75), "hair", head, bevel=0.04 * S)
+    for sg in (1, -1):   # side panels above the ears
+        P.rbox((sg * (HW / 2 + 0.01 * S), 0.04 * S, hcz + 0.06 * S), (0.05 * S, HD * 0.75, HH * 0.55), "hair", head, bevel=0.02 * S)
+    if girl:
+        # straight bangs, side locks to the shoulders, long back panel, bow on top
+        P.rbox((0, -HD / 2 - 0.005 * S, top - 0.12 * S), (HW + 0.02 * S, 0.06 * S, 0.14 * S), "hair", head, bevel=0.025 * S)
+        for sg in (1, -1):
+            P.rbox((sg * (HW / 2 + 0.005 * S), -0.08 * S, hcz - 0.06 * S), (0.07 * S, 0.12 * S, HH * 0.9), "hair", head, bevel=0.03 * S)
+        gh, gc = P.gi(head), P.gi(chest)
+        vs = P.rbox((0, HD / 2 + 0.035 * S, hcz - 0.25 * S), (HW + 0.02 * S, 0.08 * S, 0.62 * S), "hair", head, bevel=0.035 * S)
+        for v in vs:   # upper part follows the head, the tips follow the chest
+            t = min(1.0, max(0.0, (head_bot - v.co.z) / (0.3 * S)))
+            v[P.deform][gh] = 1 - t
+            v[P.deform][gc] = t
+        for sg in (1, -1):
+            P.rbox((sg * 0.07 * S, -0.02 * S, top + 0.025 * S), (0.12 * S, 0.05 * S, 0.08 * S), "accent", head, bevel=0.02 * S, rot=Matrix.Rotation(sg * 0.3, 3, "Y"))
+        P.rbox((0, -0.02 * S, top + 0.02 * S), (0.045 * S, 0.055 * S, 0.05 * S), "accent", head, bevel=0.012 * S)
     else:
-        chest = B("chest")
-        # side locks in front of the ears
-        for sgn in (1, -1):
-            strand((sgn * 0.8, -0.25, 0.2), hc + Vector((sgn * R * 0.92, -R * 0.35, -R * 1.45)), 0.055 * S, seg=8)
-        # long back hair: strands from the crown to the waist, lower half follows the chest
-        waist_z = hip_z + 0.2 * S
-        for i in range(7):
-            u = (i - 3) / 3
-            base_dir = (u * 0.75, 0.75, 0.35 - abs(u) * 0.25)
-            tip = Vector((u * 0.16 * S, R * 0.95 + 0.04 * S, waist_z - abs(u) * 0.04 * S))
-            base = hc + Vector(base_dir).normalized() * R * 1.0
-            vs = P.cone(base, tip, 0.085 * S, 0.012 * S, "hair", head, seg=8, squash=0.55)
-            gc = P.gi(chest)
-            gh = P.gi(head)
-            for v in vs:   # blend: top on the head, bottom on the chest
-                t = min(1.0, max(0.0, (hc.z - R * 0.6 - v.co.z) / (R * 1.6)))
-                v[P.deform][gh] = 1 - t
-                v[P.deform][gc] = t
-        # ribbon on the back of the head
-        P.ball(hc + Vector((0.05 * S, R * 0.95, R * 0.45)), 0.035 * S, "accent", head, squash=(1.2, 0.6, 0.9), seg=(10, 6))
-        P.ball(hc + Vector((-0.05 * S, R * 0.95, R * 0.45)), 0.035 * S, "accent", head, squash=(1.2, 0.6, 0.9), seg=(10, 6))
-
-    # hands (mittens + thumb), rigid
-    for side, sgn in (("left", 1), ("right", -1)):
-        h0, h1 = pos[f"{side}_hand"]
-        hb = B(f"{side}_hand")
-        P.ball((h0 + h1) / 2 + Vector((0, 0, -0.005 * S)), 0.05 * S, "skin", hb, squash=(1.15, 0.55, 0.85), seg=(12, 8))
-        P.ball(h0 + Vector((sgn * 0.035 * S, -0.03 * S, -0.005 * S)), 0.02 * S, "skin", hb, squash=(1.3, 0.8, 0.8), seg=(8, 6))
-    # shoes, rigid
-    for side, sgn in (("left", 1), ("right", -1)):
-        f0 = pos[f"{side}_foot"][0]
-        fb = B(f"{side}_foot")
-        P.ball((f0.x, -0.075 * S, 0.05 * S), 0.07 * S, "shoe", fb, squash=(0.85, 1.85, 0.75), seg=(14, 8))
-        P.box((f0.x, -0.075 * S, 0.012 * S), (0.105 * S, 0.27 * S, 0.024 * S), "clothB" if not girl else "ink", fb)
-
-    chest = B("chest")
-    hips = B("hips")
-    if ch["outfit"] == "hoodie":
-        P.ball((0, 0.075 * S, shoulder_z + 0.0 * S), 0.1 * S, "clothA", chest, squash=(1.15, 0.7, 0.55), seg=(14, 8))   # hood on the back
-        for sgn in (1, -1):   # drawstrings
-            P.cone((sgn * 0.03 * S, -0.09 * S, shoulder_z - 0.03 * S), (sgn * 0.035 * S, -0.1 * S, shoulder_z - 0.15 * S), 0.006 * S, 0.006 * S, "accent", chest, seg=5)
-    else:
-        # sailor collar: a flat square on the back, two bands to a V in front, red ribbon
-        P.box((0, 0.085 * S, shoulder_z - 0.06 * S), (0.24 * S, 0.02 * S, 0.14 * S), "clothB", chest, rot=Matrix.Rotation(-0.25, 3, "X"))
-        for sgn in (1, -1):
-            P.box((sgn * 0.055 * S, -0.075 * S, shoulder_z - 0.06 * S), (0.045 * S, 0.02 * S, 0.15 * S), "clothB", chest,
-                  rot=Matrix.Rotation(sgn * 0.45, 3, "Y") @ Matrix.Rotation(0.2, 3, "X"))
-        P.ball((0, -0.105 * S, shoulder_z - 0.13 * S), 0.022 * S, "accent", chest, squash=(1, 0.7, 1), seg=(8, 6))
-        for sgn in (1, -1):
-            P.ball((sgn * 0.035 * S, -0.1 * S, shoulder_z - 0.13 * S), 0.03 * S, "accent", chest, squash=(1.3, 0.5, 0.8), seg=(8, 6))
-            P.cone((sgn * 0.012 * S, -0.1 * S, shoulder_z - 0.14 * S), (sgn * 0.03 * S, -0.105 * S, shoulder_z - 0.24 * S), 0.012 * S, 0.016 * S, "accent", chest, seg=5, squash=0.4)
-        # pleated skirt, rigid on the hips, flared so walking legs stay inside
-        top_z, bot_z = hip_z + 0.07 * S, hip_z - 0.24 * S
-        sk = bmesh.ops.create_cone(P.bm, cap_ends=False, segments=24, radius1=0.25 * S, radius2=0.135 * S, depth=top_z - bot_z)
-        for i, v in enumerate(sk["verts"]):
-            v.co.z += (top_z + bot_z) / 2
-            if v.co.z < (top_z + bot_z) / 2:   # pleats: alternate radius on the hem
-                ang = math.atan2(v.co.y, v.co.x)
-                k = 1.0 + 0.06 * math.cos(ang * 12)
-                v.co.x *= k
-                v.co.y *= k
-        P._finish(sk["verts"], "clothB", hips)
+        # fringe: four chunky tilted blocks, a cowlick on top
+        for i, bx in enumerate((-0.15, -0.05, 0.05, 0.15)):
+            P.rbox((bx * S, -HD / 2 - 0.01 * S, top - 0.10 * S - (0.02 * S if i % 2 else 0)), (0.11 * S, 0.07 * S, 0.11 * S), "hair", head,
+                   bevel=0.025 * S, rot=Matrix.Rotation((0.25 if bx > 0 else -0.25), 3, "Y"))
+        P.rbox((0.02 * S, 0.02 * S, top + 0.03 * S), (0.09 * S, 0.12 * S, 0.1 * S), "hair", head, bevel=0.03 * S, rot=Matrix.Rotation(0.35, 3, "Y"))
 
     parts = P.to_object("Parts", arm)
-    for ob in (body, parts):
-        for m in MATS:
-            ob.data.materials.append(mtoon(f"{cid}_{m}", c[m], m))
-        ob.parent = arm
+    for m in MATS:
+        parts.data.materials.append(mtoon(f"{cid}_{m}", c[m], m))
+    parts.parent = arm
     parts.modifiers.new("Armature", "ARMATURE").object = arm
+    arm["face_z"] = hcz
+    arm["height"] = H
 
     arm.data.vrm_addon_extension.spec_version = "0.0"
     m0 = arm.data.vrm_addon_extension.vrm0.meta
     m0.title = ch["title"]
     m0.author = "chill6"
-    m0.version = "1.0"
+    m0.version = "2.0"
     bpy.ops.wm.save_as_mainfile(filepath=f"{out_dir}/{cid}_build.blend")
-    tris = sum(sum(len(p.vertices) - 2 for p in o.data.polygons) for o in (body, parts))
-    print("BUILD " + json.dumps({"id": cid, "tris": tris, "body_verts": len(body.data.vertices), "parts_verts": len(parts.data.vertices)}))
+    tris = sum(len(p.vertices) - 2 for p in parts.data.polygons)
+    print("BUILD " + json.dumps({"id": cid, "style": "blocky", "tris": tris, "verts": len(parts.data.vertices)}))
 
 
 def mtoon(name, hexcol, key):
@@ -435,18 +360,9 @@ def mtoon(name, hexcol, key):
 def export(cid, blend, out_dir):
     bpy.ops.wm.open_mainfile(filepath=blend)
     arm = bpy.data.objects["Armature"]
-    body, parts = bpy.data.objects["Body"], bpy.data.objects["Parts"]
-    for m in body.modifiers:
-        if m.type == "ARMATURE":
-            m.object = arm
-    bpy.ops.object.select_all(action="DESELECT")
-    parts.select_set(True)
-    body.select_set(True)
-    bpy.context.view_layer.objects.active = body
-    bpy.ops.object.join()
+    body = bpy.data.objects["Parts"]
     body.name = "Avatar"
     body.data.name = "Avatar"
-    # drop duplicate material slots created by the join (same materials in the same order)
     bpy.ops.object.select_all(action="DESELECT")
     arm.select_set(True)
     bpy.context.view_layer.objects.active = arm
@@ -474,7 +390,8 @@ def render(cid, blend, out_dir):
     cam.data.type = "ORTHO"
     sc.collection.objects.link(cam)
     sc.camera = cam
-    H = CHARS[cid]["height"]
+    arm = bpy.data.objects["Armature"]
+    H = arm["height"]
     cam.data.ortho_scale = H * 1.1
     for tag, ang in (("front", 0), ("three_quarter", 35), ("side", 90), ("back", 180)):
         a = math.radians(ang)
@@ -483,8 +400,8 @@ def render(cid, blend, out_dir):
         sc.render.filepath = f"{out_dir}/{cid}_{tag}.png"
         bpy.ops.render.render(write_still=True)
     # face close-up
-    cam.data.ortho_scale = 0.42 * H / 1.6
-    cam.location = (0, -4, H - 0.17 * H / 1.6)
+    cam.data.ortho_scale = 0.62 * H / 1.55
+    cam.location = (0, -4, arm["face_z"])
     cam.rotation_euler = (math.radians(90), 0, 0)
     sc.render.filepath = f"{out_dir}/{cid}_face.png"
     bpy.ops.render.render(write_still=True)

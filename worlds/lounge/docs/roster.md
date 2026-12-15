@@ -6,13 +6,20 @@ outline, the hair mass, the outfit split and the eyes survive.
 
 | id | role | height | shape idea | key feature at play distance |
 |----|------|--------|-----------|-------------------------------|
-| cowok | default guest avatar | 1.62 m | hoodie, straight trousers, big sneakers | spiky dark-brown hair, orange hoodie |
-| cewek | alternative guest avatar | 1.55 m | sailor top, flared pleated skirt, knee socks | long dark-plum hair to the waist, red ribbon |
+| cowok | default guest avatar | 1.55 m | orange T-shirt with a crescent moon, blue trousers, white sneakers | chunky dark-brown fringe and cowlick |
+| cewek | alternative guest avatar | 1.50 m | pink T-shirt with a heart, flared navy skirt, white socks | long dark-plum hair block, pink bow on top |
 
-Style (shared): anime, about 5.5 heads tall (big head, short neck), round friendly shapes (cute end of the menace
-dial: big eyes with highlights, no sharp edges), MToon with one hard shade band and a thin dark outline, flat
-colours (no textures), 3-5 colours per avatar plus skin. Eyes are geometry (iris, pupil, highlight, lash line).
-Same eye style, head shape and outline on both, so they read as one cast. Faces -Y in Blender, T-pose rest,
+Style (shared, Rifky 2026-12-15): blocky-chibi in a Roblox-like spirit, about 3.5 heads tall: a big bevelled box
+head, box torso split into shirt and trousers/skirt waist, box arms with short sleeves and block hands, box legs
+and shoes. Hair is a chunky accessory (cap, back panel, side panels, fringe or bangs). Simple face: two tall dark
+oval eyes with white highlights, short brows, a smile arc; cewek adds lash arcs and blush. Own designs only: no
+Roblox faces, items or default colours. MToon with one hard shade band and a thin dark outline, flat colours (no
+textures). Same face, head box and bevels on both, so they read as one cast. Faces -Y in Blender, T-pose rest,
 exported as VRM 0.0 (worldkit animates VRM 1.0 exports from Blender with twisted bones; see PERS-39 log).
 
-Budget: <= 18k triangles, <= 8 materials each, no textures (file well under 6 MB).
+Rig: every block is rigid on one bone (weight 1.0, R15-like); only cewek's long back hair blends head to chest.
+
+Budget: <= 18k triangles, <= 9 materials each, no textures (file well under 6 MB). Built 2026-12-15: cowok 3,332
+triangles, cewek 3,628; 9 materials each; rig_check (game profile) passes with 0 unweighted vertices.
+
+The earlier anime avatars (hoodie / sailor top) are in git history before this change.

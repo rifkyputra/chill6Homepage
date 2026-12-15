@@ -22,7 +22,7 @@ avatars made in Blender, and make `chill6.space/lounge` open it.
 | Scope | MVP first: island, avatars, walking, built-in multiplayer and chat, sit on bench and swing, dusk/night |
 | World | One shared island (one worldkit world), not per-owner private islands |
 | Login | Guests with a free name (worldkit default); admin with `ADMIN_CODE` |
-| Style | Anime cel-shaded: island and VRM avatars |
+| Style | Anime cel-shaded island; blocky-chibi VRM avatars (restyled 2026-12-15) |
 | Release | Replace `/lounge` directly |
 | Content | `worlds/lounge/` in chill6Homepage; worldkit stays generic |
 
@@ -109,7 +109,7 @@ is "copy the .hyp, restart". No chill6 names enter worldkit.
 |---|---|---|
 | Island: ~90 x 70 m terrain with hill, shelf, pond, plaza, two islets and bridges; sea | blender-core, blender-environment-kits, blender-stylized-npr, blender-game-optimization | ≤ 90k tris with props, 3 materials |
 | Props: house, bench ×2, swing, trees, flowers, lamps, wardrobe mirror | blender-hardsurface-modeling, blender-environment-kits, blender-stylized-npr, roblox-blender-export (pivot/scale/collision habits) | ≤ 20k tris total |
-| Avatars: cowok and cewek, anime style, VRM humanoid, MToon | roblox-character-design (silhouette/shape language), blender-character-rigging, blender-clothing, blender-hair-grooming, blender-facial-shapekeys, blender-stylized-npr | ≤ 18k tris, ≤ 2×1024² textures each |
+| Avatars: cowok and cewek, blocky-chibi (Roblox-like, own designs), VRM humanoid, MToon | roblox-character-design (silhouette/shape language), blender-character-rigging, blender-stylized-npr | ≤ 18k tris, ≤ 2×1024² textures each |
 | Export and QA for all | blender-export-pipelines, blender-asset-qa, blender-interchange-qa | island GLB ≤ 6 MB, each VRM ≤ 6 MB |
 
 Cel-shaded look (as built in step 3): `Toon` and `Glow` unlit materials read baked corner colours
@@ -174,7 +174,7 @@ the new Lounge; a follow-up task removes it.
 2. Three browsers at once see each other walk, with nametags and chat.
 3. Bench and swing seat one player each; leaving the seat works on desktop and phone.
 4. Sky shows dusk or night according to WIB time.
-5. Island, props and two anime VRM avatars were built with the Blender scripts in `worlds/lounge/blender/`,
+5. Island, props and two blocky-chibi VRM avatars were built with the Blender scripts in `worlds/lounge/blender/`,
    and the QA reports show they are within budget.
 6. Avatar switch Cowok/Cewek works; the house door opens `/jurnal`.
 7. sumo idle RSS for worldkit stays below 300 MB and service memory below the cap with 5 bots.
