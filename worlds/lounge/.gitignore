@@ -1,0 +1,4 @@
+# Blender working files are rebuilt by the scripts in blender/; only exports are committed.
+*.blend
+*.blend1
+__pycache__/

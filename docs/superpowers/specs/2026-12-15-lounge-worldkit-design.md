@@ -26,6 +26,14 @@ avatars made in Blender, and make `chill6.space/lounge` open it.
 | Release | Replace `/lounge` directly |
 | Content | `worlds/lounge/` in chill6Homepage; worldkit stays generic |
 
+### Later decisions (Rifky, 2026-12-15)
+
+- **Style B** after the step-1 spike: unlit materials with three toon bands baked into vertex colours,
+  inverted-hull outlines on props, baked blob shadows on the ground.
+- **"Bikin dunia lebih luas":** a ~90 x 70 m main island (about five times the old Lounge across) with a hill
+  lookout, a house shelf, a pond and a spawn plaza, plus two islets joined by arched bridges (a torii islet
+  and a lantern islet). Visual budget raised to <= 90k triangles for island + props.
+
 ## Non-goals (MVP)
 
 Photobooth, Story Pulau, friend lists and private visits, island customization and import/export, the
@@ -65,10 +73,10 @@ flowchart LR
 
 ### worldkit change (separate small PR, generic)
 
-worldkit seeds the scene app from its own `src/world/scene.hyp` only on first boot. Add a generic
-`SCENE_HYP=<path>` option (seed from that file) and an admin CLI `npm run world:set-scene -- <file.hyp>`
-to replace the scene of an existing world. No chill6 names enter worldkit. This needs its own PERS task
-with the worldkit label.
+worldkit seeds the scene app from its own `src/world/scene.hyp` only on first boot. PERS-40 adds a generic
+`SCENE_HYP=<path>`: on boot, if the file's sha256 changed, its assets are uploaded and `$scene` is
+replaced (version bumped). An unchanged file is a no-op. The planned CLI was dropped; deploying a new scene
+is "copy the .hyp, restart". No chill6 names enter worldkit.
 
 ### Scene app behaviour
 
@@ -86,13 +94,19 @@ with the worldkit label.
 
 | Asset | Skills | Budget |
 |---|---|---|
-| Island: terrain with walkable elevations (layout from `island-map.json`), shore and water ring, paths | blender-core, blender-environment-kits, blender-stylized-npr, blender-game-optimization | ≤ 40k tris, ≤ 6 materials |
+| Island: ~90 x 70 m terrain with hill, shelf, pond, plaza, two islets and bridges; sea | blender-core, blender-environment-kits, blender-stylized-npr, blender-game-optimization | ≤ 90k tris with props, 3 materials |
 | Props: house, bench ×2, swing, trees, flowers, lamps, wardrobe mirror | blender-hardsurface-modeling, blender-environment-kits, blender-stylized-npr, roblox-blender-export (pivot/scale/collision habits) | ≤ 20k tris total |
 | Avatars: cowok and cewek, anime style, VRM humanoid, MToon | roblox-character-design (silhouette/shape language), blender-character-rigging, blender-clothing, blender-hair-grooming, blender-facial-shapekeys, blender-stylized-npr | ≤ 18k tris, ≤ 2×1024² textures each |
-| Export and QA for all | blender-export-pipelines, blender-asset-qa, blender-interchange-qa | island bundle ≤ 6 MB, each VRM ≤ 6 MB |
+| Export and QA for all | blender-export-pipelines, blender-asset-qa, blender-interchange-qa | island GLB ≤ 6 MB, each VRM ≤ 6 MB |
 
-Cel-shaded look: flat palette textures with 2–3 tone steps, inverted-hull outlines exported as a back-face
-mesh with an unlit dark material (`KHR_materials_unlit`), and MToon on avatars. worldkit keeps a loaded
+Cel-shaded look (as built in step 3): `Toon` and `Glow` unlit materials read baked corner colours
+(`COLOR_0`); outlines are inverted hulls baked into the shared mesh data (material `Outline`), so
+instanced props keep one glTF mesh each. worldkit post-processes with ACES filmic, so colours are
+pre-compensated (`blender/lounge_colors.py`: palette as sRGB -> inverse ACES); glTF stores `COLOR_0` as
+normalized ushort, so stored colours are divided by `HEADROOM = 2` and the scene script multiplies every
+material colour by 2 on the client. The world setting `ao` is turned off (N8AO greys flat toon colours).
+Night: the script tints `Toon` materials (lamps and windows use `Glow` and stay bright). Skies are
+generated equirect PNGs (`blender/sky_build.py`). Avatars use MToon. worldkit keeps a loaded
 GLB's own material (`Stage.createMaterial` clones `raw`), and VRMs load through `@pixiv/three-vrm`; a spike
 (step 1) confirms both render as intended under worldkit's shadows before any full asset work.
 
