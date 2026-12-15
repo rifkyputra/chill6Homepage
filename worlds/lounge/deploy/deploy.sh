@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# Deploy or update the chill6 Lounge on a Linux host (sumo). Run from the unpacked deploy bundle
+# (made by deploy/bundle.sh), as the service user, with Node 22.11.0 first on PATH.
+#
+#   APP=~/apps/lounge PORT=3110 DOMAIN=lounge.chill6.space ./deploy/deploy.sh
+#
+# Layout: $APP/worldkit (git checkout, built), $APP/world (db + assets), $APP/lounge.hyp.
+# Secrets (JWT_SECRET, ADMIN_CODE) are generated once into $APP/worldkit/.env (mode 600) and never printed.
+set -euo pipefail
+
+HERE="$(cd "$(dirname "$0")/.." && pwd)"          # worlds/lounge inside the bundle
+APP="${APP:-$HOME/apps/lounge}"
+PORT="${PORT:-3110}"
+DOMAIN="${DOMAIN:-lounge.chill6.space}"
+WORLDKIT_REPO="${WORLDKIT_REPO:-https://github.com/rifkyputra/worldkit.git}"
+WORLDKIT_REF="${WORLDKIT_REF:-feat/scene-hyp}"     # switch to main once PR #2 is merged
+WK="$APP/worldkit"
+
+node -v | grep -qx 'v22.11.0' || { echo "need Node 22.11.0 on PATH (have $(node -v))" >&2; exit 1; }
+mkdir -p "$APP"
+
+# 1. worldkit checkout + build
+if [ ! -d "$WK/.git" ]; then
+  git clone --branch "$WORLDKIT_REF" "$WORLDKIT_REPO" "$WK"
+else
+  git -C "$WK" fetch --prune origin
+  [ "$(git -C "$WK" rev-parse --abbrev-ref HEAD)" = "$WORLDKIT_REF" ] || { echo "worldkit checkout is not on $WORLDKIT_REF" >&2; exit 1; }
+  git -C "$WK" merge --ff-only "origin/$WORLDKIT_REF"
+fi
+(cd "$WK" && npm ci --no-audit --no-fund && npm run build)
+
+# 2. scene
+install -m 644 "$HERE/lounge.hyp" "$APP/lounge.hyp"
+
+# 3. .env (created once; secrets stay on this host)
+if [ ! -f "$WK/.env" ]; then
+  umask 077
+  cat > "$WK/.env" <<EOF
+WORLD=../world
+PORT=$PORT
+JWT_SECRET=$(openssl rand -hex 32)
+ADMIN_CODE=$(openssl rand -hex 8)
+OPEN_WORLD=false
+SAVE_INTERVAL=60
+PUBLIC_PLAYER_COLLISION=false
+PUBLIC_MAX_UPLOAD_SIZE=12
+PUBLIC_WS_URL=wss://$DOMAIN/ws
+PUBLIC_API_URL=https://$DOMAIN/api
+ASSETS=local
+ASSETS_BASE_URL=https://$DOMAIN/assets
+SCENE_HYP=$APP/lounge.hyp
+PHYSICS=off
+EOF
+  umask 022
+  echo "wrote $WK/.env (ADMIN_CODE is in that file)"
+fi
+
+# 4. systemd user unit
+UNIT="$HOME/.config/systemd/user/lounge.service"
+mkdir -p "$(dirname "$UNIT")"
+sed -e "s#@WK@#$WK#g" -e "s#@NODE@#$(command -v node)#g" "$HERE/deploy/lounge.service" > "$UNIT"
+systemctl --user daemon-reload
+systemctl --user enable lounge.service >/dev/null
+
+# 5. first boot creates the db and installs the scene; config is written while stopped
+systemctl --user stop lounge.service || true
+if [ ! -f "$APP/world/db.sqlite" ]; then
+  systemctl --user start lounge.service
+  for _ in $(seq 1 60); do curl -fsS -o /dev/null "http://127.0.0.1:$PORT/" && break; sleep 1; done
+  systemctl --user stop lounge.service
+fi
+node "$HERE/deploy/world-config.mjs" "$WK" "$APP/world"
+systemctl --user start lounge.service
+for _ in $(seq 1 60); do curl -fsS -o /dev/null "http://127.0.0.1:$PORT/" && break; sleep 1; done
+curl -fsS -o /dev/null -w "lounge http %{http_code}\n" "http://127.0.0.1:$PORT/"
+journalctl --user -u lounge.service -n 50 --no-pager | grep '\[scene\]' | tail -1
