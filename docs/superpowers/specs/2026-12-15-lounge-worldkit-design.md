@@ -54,7 +54,7 @@ Journal action on your own avatar, account login, voice chat. Each can be ported
 flowchart LR
   U[Browser] -->|chill6.space/lounge| P[GitHub Pages: redirect page]
   P -->|302-style JS redirect| L[lounge.chill6.space]
-  L -->|Cloudflare Tunnel| S[sumo 127.0.0.1:3000 worldkit]
+  L -->|Cloudflare Tunnel| S[sumo 127.0.0.1:3110 worldkit]
   S --> DB[(SQLite world db)]
   S --> A[world/assets: GLB, VRM, scripts]
   B[MacBook Blender] -->|GLB / VRM| R[chill6Homepage worlds/lounge]
@@ -68,7 +68,8 @@ flowchart LR
 - `models/` — exported `island.glb`, `props-*.glb`; `avatars/` — `cowok.vrm`, `cewek.vrm`.
 - `apps/scene/` — the scene app: `blueprint.json` + `script.js` (seats, swing, house door, sky by WIB time).
 - `scripts/pack.mjs` — builds `.hyp` files from `apps/*` + models (format: worldkit
-  `docs/supported-files/hyp-format.md`). `scripts/deploy.md` — how to push a build to sumo.
+  `docs/supported-files/hyp-format.md`). `deploy/` — `bundle.sh` (build the bundle), `deploy.sh` (run on sumo),
+  `lounge.service`, `world-config.mjs` (spawn + settings).
 - `qa/` — asset QA reports (tris, materials, texture memory, size) produced by the Blender QA scripts.
 
 ### worldkit change (separate small PR, generic)
@@ -124,12 +125,14 @@ GLB's own material (`Stage.createMaterial` clones `raw`), and VRMs load through 
 
 ### Hosting on sumo
 
-- Node 22.11.0, worldkit `main`, `.env`: strong `JWT_SECRET`, `ADMIN_CODE`, `HOST=127.0.0.1`, `PORT=3000`,
+- Node 22.11.0, worldkit `feat/scene-hyp` until PR #2 merges, then `main`. `.env`: strong `JWT_SECRET`, `ADMIN_CODE`, `PORT=3110`,
   `PHYSICS=off` (server), low `TICK_HZ`/`NETWORK_HZ`, `SCENE_HYP` pointing at the lounge scene. Secrets stay
   in the sumo `.env` (mode 600), never in git.
 - Runs as a systemd user service with lingering, memory cap (`MemoryMax=600M`) so it cannot starve BB and
   the broker.
-- Exposed only through a Cloudflare Tunnel hostname `lounge.chill6.space` → `127.0.0.1:3000`.
+- Exposed only through a separate Cloudflare Tunnel `lounge` (user unit `lounge-cloudflared.service`),
+  hostname `lounge.chill6.space` → `127.0.0.1:3110`. Created on sumo with its existing `cloudflared` cert for
+  `chill6.space` (zone checked through the API first), so kyy-acer was not needed.
 - Assets stay on local disk (`AssetsLocal`), served by worldkit with long cache headers.
 
 ### `/lounge` replacement
@@ -151,8 +154,8 @@ the new Lounge; a follow-up task removes it.
 
 - **sumo capacity** (2 cores, 7.4 GiB, also runs BB and MQTT): the memory cap, `PHYSICS=off`, `playerLimit`.
   Measure RSS and CPU with 5 bots before release.
-- **Cloudflare access:** the cf OAuth profile lives on kyy-acer, which is offline now. Creating the tunnel and
-  DNS needs kyy-acer online or Rifky's `cloudflared tunnel login` on sumo.
+- **Cloudflare access:** resolved. sumo's `cloudflared` cert covers `chill6.space`; the tunnel and DNS route were
+  created there on 2026-12-15.
 - **Cel shading under worldkit lighting** may look wrong; the step-1 spike decides before modelling.
 - **Feature loss** on `/lounge` (Story Pulau, friends, photobooth) is accepted by Rifky for the MVP.
 - **Rollback:** revert the `lounge.html` commit and redeploy the site; the old Lounge returns unchanged.
