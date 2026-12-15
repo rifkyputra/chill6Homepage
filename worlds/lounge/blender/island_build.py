@@ -624,6 +624,24 @@ def bake_outline(me):
     me["outlined"] = True
 
 
+def tag_glow(path):
+    """Give the Glow material baseColorFactor 0.5 so the scene script can tell it from Toon (both
+    are white unlit vertex-colour materials and worldkit's material proxy has no name). The script
+    resets every factor at runtime, so the tag value never shows."""
+    import struct
+    data = open(path, "rb").read()
+    jlen = struct.unpack("<I", data[12:16])[0]
+    gltf = json.loads(data[20:20 + jlen])
+    for m in gltf["materials"]:
+        if m["name"] == "Glow":
+            m["pbrMetallicRoughness"]["baseColorFactor"] = [0.5, 0.5, 0.5, 1]
+    js = json.dumps(gltf, separators=(",", ":")).encode()
+    js += b" " * (-len(js) % 4)
+    rest = data[20 + jlen:]
+    out = struct.pack("<III", 0x46546C67, 2, 20 + len(js) + len(rest)) + struct.pack("<II", len(js), 0x4E4F534A)
+    open(path, "wb").write(out + js + rest)
+
+
 # ---------------------------------------------------------------- build
 def main():
     reset()
@@ -824,6 +842,12 @@ def main():
     bpy.ops.wm.save_as_mainfile(filepath=f"{OUT}/island.blend")
     bpy.ops.export_scene.gltf(filepath=f"{OUT}/island.glb", export_format="GLB", export_apply=True,
                               export_extras=True, export_yup=True, export_vertex_color="ACTIVE")
+    tag_glow(f"{OUT}/island.glb")
+    sp = bpy.data.objects["spawn"].matrix_world
+    yaw = sp.to_euler().z
+    with open(f"{OUT}/spawn.json", "w") as fh:  # worldkit config `spawn`, three.js (Y up) coordinates
+        json.dump({"position": [round(sp.translation.x, 3), round(sp.translation.z, 3), round(-sp.translation.y, 3)],
+                   "quaternion": [0, round(math.sin(yaw / 2), 6), 0, round(math.cos(yaw / 2), 6)]}, fh)
 
     dg = bpy.context.evaluated_depsgraph_get()
     tris = 0
