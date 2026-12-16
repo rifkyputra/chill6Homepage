@@ -1,0 +1,14 @@
+[Unit]
+Description=chill6 Lounge (worldkit)
+After=network-online.target
+
+[Service]
+WorkingDirectory=@WK@
+ExecStart=@NODE@ build/index.js
+Environment=NODE_ENV=production
+Restart=on-failure
+RestartSec=5
+MemoryMax=600M
+
+[Install]
+WantedBy=default.target

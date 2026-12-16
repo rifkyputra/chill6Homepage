@@ -1,0 +1,15 @@
+{
+  "name": "chill6 Lounge",
+  "author": "chill6",
+  "model": "../../models/island.glb",
+  "script": "script.js",
+  "scene": true,
+  "preload": true,
+  "props": {
+    "skyDay": { "type": "texture", "path": "textures/sky_day.png" },
+    "skyNight": { "type": "texture", "path": "textures/sky_night.png" },
+    "avatarCowok": { "type": "avatar", "path": "../../models/avatars/cowok.vrm" },
+    "avatarCewek": { "type": "avatar", "path": "../../models/avatars/cewek.vrm" },
+    "sit": { "type": "emote", "path": "emotes/sit.glb" }
+  }
+}
