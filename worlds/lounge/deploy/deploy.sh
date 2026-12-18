@@ -2,7 +2,10 @@
 # Deploy or update the chill6 Lounge on a Linux host (sumo). Run from the unpacked deploy bundle
 # (made by deploy/bundle.sh), as the service user, with Node 22.11.0 first on PATH.
 #
-#   APP=~/apps/lounge PORT=3110 DOMAIN=lounge.chill6.space ./deploy/deploy.sh
+#   APP=~/apps/lounge PORT=3110 ./deploy/deploy.sh
+#
+# Public URL: https://chill6.space/lounge/, served by workers/lounge-proxy over Workers VPC (tunnel `lounge`).
+# The Lounge has no hostname of its own.
 #
 # Layout: $APP/worldkit (git checkout, built), $APP/world (db + assets), $APP/lounge.hyp.
 # Secrets (JWT_SECRET, ADMIN_CODE) are generated once into $APP/worldkit/.env (mode 600) and never printed.
@@ -11,7 +14,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"          # worlds/lounge inside the bundle
 APP="${APP:-$HOME/apps/lounge}"
 PORT="${PORT:-3110}"
-DOMAIN="${DOMAIN:-lounge.chill6.space}"
+PUBLIC_URL="${PUBLIC_URL:-https://chill6.space/lounge}"
 WORLDKIT_REPO="${WORLDKIT_REPO:-https://github.com/rifkyputra/worldkit.git}"
 WORLDKIT_REF="${WORLDKIT_REF:-main}"
 WK="$APP/worldkit"
@@ -46,16 +49,22 @@ OPEN_WORLD=false
 SAVE_INTERVAL=60
 PUBLIC_PLAYER_COLLISION=false
 PUBLIC_MAX_UPLOAD_SIZE=12
-PUBLIC_WS_URL=wss://$DOMAIN/ws
-PUBLIC_API_URL=https://$DOMAIN/api
 ASSETS=local
-ASSETS_BASE_URL=https://$DOMAIN/assets
 SCENE_HYP=$APP/lounge.hyp
 PHYSICS=off
 EOF
   umask 022
   echo "wrote $WK/.env (ADMIN_CODE is in that file)"
 fi
+# public URLs follow PUBLIC_URL on every deploy (the page, socket and assets all live under it)
+(
+  umask 077
+  for kv in "PUBLIC_WS_URL=${PUBLIC_URL/https:/wss:}/ws" "PUBLIC_API_URL=$PUBLIC_URL/api" "ASSETS_BASE_URL=$PUBLIC_URL/assets"; do
+    key="${kv%%=*}"
+    { grep -v "^$key=" "$WK/.env" || true; echo "$kv"; } > "$WK/.env.tmp"
+    mv "$WK/.env.tmp" "$WK/.env"
+  done
+)
 
 # 4. systemd user unit
 UNIT="$HOME/.config/systemd/user/lounge.service"
