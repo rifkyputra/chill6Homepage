@@ -29,7 +29,7 @@ function display(render) {
 
 test('camera denial leaves a character shot available, including visible guests by world position', async () => {
   const mediaDevices = {async getUserMedia() {throw new DOMException('Denied', 'NotAllowedError');}};
-  await expect(captureCamera(new AbortController().signal, {navigator: {mediaDevices}})).rejects.toThrow('Kamera tidak diizinkan.');
+  await expect(captureCamera(new AbortController().signal, null, {navigator: {mediaDevices}})).rejects.toThrow('Kamera tidak diizinkan.');
   const {scene, local, remote, away} = room();
   const subjects = [];
   const renderer = display(frame => frame.traverseVisible(object => {
@@ -69,7 +69,7 @@ function camera(play) {
 
 test('a grant after leaving the room stops all tracks without drawing a frame', async () => {
   const controller = new AbortController(), source = camera();
-  const capture = captureCamera(controller.signal, source);
+  const capture = captureCamera(controller.signal, null, source);
   controller.abort();
   await capture;
   expect(source.stopped).toEqual([0, 1]);
@@ -80,7 +80,7 @@ test('cancellation during video startup stops the camera immediately', async () 
   const controller = new AbortController();
   let resume;
   const source = camera(() => new Promise(resolve => {resume = resolve;}));
-  const capture = captureCamera(controller.signal, source);
+  const capture = captureCamera(controller.signal, null, source);
   await Promise.resolve();
   controller.abort();
   expect(source.stopped).toEqual([0, 1]);
@@ -89,13 +89,29 @@ test('cancellation during video startup stops the camera immediately', async () 
   expect(source.canvas.drawn).toBeUndefined();
 });
 
-test('one full video frame is drawn locally and tracks stop even if playback fails', async () => {
+test('the preview stays live without drawing until the shutter confirms', async () => {
   const source = camera(async () => {});
-  expect(await captureCamera(new AbortController().signal, source)).toBe(still);
+  let confirm;
+  const preview = new Promise(resolve => {confirm = resolve;});
+  const pending = captureCamera(new AbortController().signal, () => preview, source);
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(source.video.srcObject).toBeDefined();
+  expect(source.canvas.drawn).toBeUndefined();
+  expect(source.stopped).toEqual([]);
+  confirm(true);
+  expect(await pending).toBe(still);
   expect(source.canvas.drawn).toEqual([source.video, 0, 0]);
   expect([source.canvas.width, source.canvas.height]).toEqual([640, 480]);
   expect(source.stopped).toEqual([0, 1]);
   const failed = camera(async () => {throw new Error('Interrupted');});
-  await expect(captureCamera(new AbortController().signal, failed)).rejects.toThrow('Interrupted');
+  await expect(captureCamera(new AbortController().signal, null, failed)).rejects.toThrow('Interrupted');
   expect(failed.stopped).toEqual([0, 1]);
+});
+
+test('cancelling the countdown stops the stream without taking a photo', async () => {
+  const source = camera(async () => {});
+  await captureCamera(new AbortController().signal, () => false, source);
+  expect(source.canvas.drawn).toBeUndefined();
+  expect(source.stopped).toEqual([0, 1]);
 });

@@ -37,7 +37,7 @@ export function captureCharacter(scene, renderer, redraw) {
   }
 }
 
-export async function captureCamera(signal, {navigator, document} = globalThis) {
+export async function captureCamera(signal, waitForShot, {navigator, document} = globalThis) {
   let stream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: 'user'}}, audio: false});
@@ -60,6 +60,7 @@ export async function captureCamera(signal, {navigator, document} = globalThis) 
     video.srcObject = stream;
     await video.play();
     if(signal.aborted) return;
+    if(!await waitForShot(video) || signal.aborted) return;
     const frame = document.createElement('canvas');
     frame.width = video.videoWidth;
     frame.height = video.videoHeight;
@@ -68,6 +69,140 @@ export async function captureCamera(signal, {navigator, document} = globalThis) 
   } finally {
     signal.removeEventListener('abort', stop);
     if(!signal.aborted) stop();
+  }
+}
+
+function shutter(dialog, video, signal) {
+  const stage = dialog.querySelector('.camera-stage');
+  const shoot = dialog.querySelector('.camera-shutter');
+  const count = stage.querySelector('output');
+  const message = dialog.querySelector('[role=status]');
+  stage.prepend(video);
+  stage.hidden = shoot.hidden = false;
+  shoot.disabled = false;
+  message.textContent = 'Atur posisi dulu. Foto diambil 3 detik setelah kamu menekan Jepret.';
+  shoot.focus();
+  return new Promise(resolve => {
+    let timer;
+    function finish(ready) {
+      clearInterval(timer);
+      signal.removeEventListener('abort', cancel);
+      document.removeEventListener('visibilitychange', cancel);
+      video.removeEventListener('ended', cancel);
+      video.remove();
+      count.textContent = '';
+      stage.hidden = shoot.hidden = true;
+      shoot.onclick = null;
+      resolve(ready);
+    }
+    const cancel = () => finish(false);
+    signal.addEventListener('abort', cancel, {once:true});
+    document.addEventListener('visibilitychange', cancel);
+    video.addEventListener('ended', cancel);
+    shoot.onclick = () => {
+      shoot.disabled = true;
+      let seconds = 3;
+      count.textContent = seconds;
+      message.textContent = 'Bersiap…';
+      timer = setInterval(() => {
+        if(--seconds) count.textContent = seconds;
+        else finish(!document.hidden && video.readyState >= 2);
+      }, 1000);
+    };
+  });
+}
+
+function drawPhoto(canvas, image, style) {
+  const width = image.naturalWidth, height = image.naturalHeight;
+  const pad = style === 'plain' ? 0 : Math.round(Math.min(width,height) * .06);
+  canvas.width = width + 2 * pad;
+  canvas.height = height + (style === 'instant' ? 4 : 2) * pad;
+  const ctx = canvas.getContext('2d');
+  if(pad) {
+    ctx.fillStyle = style === 'instant' ? '#fff5dd' : '#202322';
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+    if(style === 'film') {
+      ctx.fillStyle = '#e8d9b8';
+      const holes = Math.max(1,Math.round(width / (pad * 1.5)));
+      for(let i=0;i<holes;i++) {
+        const x = pad + (i+.5)*width/holes - pad*.35;
+        for(const y of [pad*.3,canvas.height-pad*.7]) ctx.fillRect(x,y,pad*.7,pad*.4);
+      }
+    }
+  }
+  ctx.drawImage(image,pad,pad);
+}
+
+// Keep only this dialog's takes. Choosing one stops editing before any journal request.
+async function cameraSession(signal, dialog) {
+  const panel = document.createElement('div');
+  panel.innerHTML = `
+    <div class="camera-stage" hidden><output aria-live="assertive"></output></div>
+    <button class="primary camera-shutter" hidden>Jepret · 3 detik</button>
+    <div class="camera-review" hidden>
+      <canvas aria-label="Pratinjau hasil foto"></canvas>
+      <div class="camera-takes" role="group" aria-label="Pilih hasil foto"></div>
+      <label>Bingkai<select><option value="plain">Tanpa bingkai</option><option value="instant">Instan · krem</option><option value="film">Film · hitam</option></select></label>
+      <div class="photo-actions"><button class="secondary">Foto lagi</button><button class="primary">Pakai foto</button></div>
+    </div>`;
+  dialog.querySelector('img').before(panel);
+  const message = dialog.querySelector('[role=status]');
+  const review = panel.querySelector('.camera-review'), strip = review.querySelector('.camera-takes');
+  const canvas = review.querySelector('canvas'), frame = review.querySelector('select');
+  const again = review.querySelector('.secondary'), use = review.querySelector('.primary');
+  const takes = [];
+  let selected;
+  function select(take) {
+    selected = take;
+    for(const item of takes) item.button.setAttribute('aria-pressed', String(item === take));
+    drawPhoto(canvas,take.image,frame.value);
+  }
+  frame.onchange = () => select(selected);
+  try {
+    while(!signal.aborted) {
+      review.hidden = true;
+      message.textContent = 'Menunggu kamera…';
+      let blob;
+      try {
+        blob = await captureCamera(signal, video => shutter(dialog,video,signal));
+      } catch(error) {
+        if(!selected) throw error;
+        message.textContent = error.message;
+      }
+      if(signal.aborted) return;
+      if(blob) {
+        const button = document.createElement('button'), image = new Image();
+        const take = {blob,button,image};
+        takes.push(take);
+        image.alt = `Foto ${takes.length}`;
+        image.src = URL.createObjectURL(blob);
+        await image.decode();
+        if(signal.aborted) return;
+        button.append(image);
+        button.onclick = () => select(take);
+        strip.append(button);
+        select(take);
+        message.textContent = 'Pilih foto dan bingkai. Hanya hasil pilihanmu yang akan digunakan.';
+      } else if(!selected) {
+        throw new Error('Pemotretan dibatalkan.');
+      }
+      review.hidden = false;
+      again.hidden = takes.length >= 4;
+      const accepted = await new Promise(resolve => {
+        function finish(accept) {
+          signal.removeEventListener('abort', cancel);
+          resolve(accept);
+        }
+        const cancel = () => finish(false);
+        again.onclick = cancel;
+        use.onclick = () => finish(true);
+        signal.addEventListener('abort', cancel, {once:true});
+      });
+      if(accepted) return frame.value === 'plain' ? selected.blob : png(canvas);
+    }
+  } finally {
+    for(const take of takes) URL.revokeObjectURL(take.image.src);
+    panel.remove();
   }
 }
 
@@ -172,7 +307,7 @@ export function createPhotobooth({renderer, notice, redraw}) {
     dialog.onkeydown = event => event.stopPropagation();
     active = {controller, dialog};
     try {
-      const frame = capture(signal);
+      const frame = capture(signal,dialog);
       if(!frame) {close(); notice('Berdiri di tanda dulu.'); return;}
       document.querySelector('#lounge').append(dialog);
       dialog.showModal();
@@ -192,7 +327,7 @@ export function createPhotobooth({renderer, notice, redraw}) {
   }
   return {
     character: scene => take('karakter', () => captureCharacter(scene, renderer, redraw)),
-    camera: () => take('kamera', captureCamera),
+    camera: () => take('kamera', cameraSession),
     close,
   };
 }
