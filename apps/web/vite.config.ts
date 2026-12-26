@@ -45,10 +45,12 @@ export default defineConfig(({ command, mode }) => {
 					description: "Top-up, cerita, games, ulasan tempat, dan Lounge dengan jurnal pribadi.",
 					theme_color: "#141212",
 					background_color: "#141212",
+					shortcuts: [{ name: "Balok Saku", url: "/games#balok" }],
 				},
 				pwaAssets: { disabled: false, config: true },
 				workbox: {
-					globPatterns: ["**/*.{js,css,html,svg,png,jpg,jpeg,webp,avif,gif,mp3,ogg,m4a,wav,webmanifest}"],
+					// VitePWA adds the manifest itself. A second revision aborts precaching.
+					globPatterns: ["**/*.{js,css,html,svg,png,jpg,jpeg,webp,avif,gif,mp3,ogg,m4a,wav,woff2}"],
 					// Public shell assets may be offline; private pages/data may not.
 					globIgnores: [
 						"**/jurnal.html",

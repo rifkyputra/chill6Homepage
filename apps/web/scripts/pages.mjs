@@ -25,9 +25,9 @@ const PAGES = {
 	},
 	games: {
 		path: "/games",
-		title: "Barista Rush & Refleks · mini games chill6",
+		title: "Balok Saku, Barista Rush & Refleks · mini games chill6",
 		description:
-			"Racik kopi sebelum pelanggan kabur, atau uji kecepatan tanganmu. Main langsung di browser, tanpa unduh.",
+			"Susun balok di Balok Saku, racik kopi di Barista Rush, atau uji Refleks. Main tanpa akun, termasuk saat offline setelah kunjungan pertama.",
 	},
 	ulasan: {
 		path: "/ulasan",

@@ -28,8 +28,8 @@ const HIGHLIGHTS: Highlight[] = [
 	},
 	{
 		tag: "Game",
-		title: "Refleks",
-		meta: "Uji kecepatan tanganmu",
+		title: "Balok Saku",
+		meta: "Susun balok, hapus garis",
 		href: "/games",
 		bg: "var(--color-volt)",
 		fg: "#f4f4f4",
@@ -112,7 +112,7 @@ function Home() {
 					/>
 					<NewCard
 						kind="Game baru"
-						title="Barista Rush"
+						title="Balok Saku"
 						category="Games"
 						href="/games"
 					/>
@@ -255,6 +255,17 @@ function RoomPane({ room }: { room: Room }) {
 			<div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-2">
 				<Link
 					to="/games"
+					hash="balok"
+					className="flex flex-col justify-between gap-8 rounded-card bg-ink-800 p-4 transition-colors hover:bg-ink-700"
+				>
+					<span className="font-mono text-sun text-xs">game baru · bisa offline</span>
+					<span className="font-extrabold text-2xl tracking-[-0.04em]">
+						Balok Saku
+					</span>
+				</Link>
+				<Link
+					to="/games"
+					hash="refleks"
 					className="flex flex-col justify-between gap-8 rounded-card bg-volt p-4 text-paper"
 				>
 					<span className="font-mono text-xs">main sekarang</span>
@@ -267,7 +278,7 @@ function RoomPane({ room }: { room: Room }) {
 					hash="barista"
 					className="flex flex-col justify-between gap-8 rounded-card bg-sun p-4 text-night"
 				>
-					<span className="font-mono text-xs">game baru</span>
+					<span className="font-mono text-xs">main sekarang</span>
 					<span className="font-extrabold text-2xl tracking-[-0.04em]">
 						Barista Rush
 					</span>

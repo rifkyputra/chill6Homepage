@@ -1,6 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
+import { BalokSaku } from "@/components/balok-saku";
 import { BaristaRush } from "@/components/barista-rush";
+import { RollText } from "@/components/roll-text";
 
 export const Route = createFileRoute("/games")({
 	component: Games,
@@ -79,21 +81,40 @@ function Games() {
 
 	return (
 		<div className="mx-auto max-w-6xl px-3">
-			<section className="px-3 pt-16 pb-8">
-				<p className="font-mono text-ink-500 text-xs">( mini games )</p>
-				<h1 className="mt-2 font-black text-[clamp(48px,10vw,112px)] leading-[0.85] tracking-[-0.07em]">
+			<nav
+				aria-label="Pilih game"
+				className="flex flex-wrap justify-center gap-1 py-4 font-semibold text-sm"
+			>
+				{[
+					["balok", "Balok Saku"],
+					["barista", "Barista Rush"],
+					["refleks", "Refleks"],
+				].map(([id, name]) => (
+					<a
+						key={id}
+						href={`#${id}`}
+						className="inline-flex rounded-control bg-ink-900 px-3 py-2.5 hover:bg-ink-800"
+					>
+						<RollText>{name}</RollText>
+					</a>
+				))}
+			</nav>
+			<BalokSaku />
+			{/* biome-ignore lint/correctness/useUniqueElementIds: game deep link, rendered once */}
+			<section id="barista" className="mt-16 scroll-mt-28 px-3 pb-8">
+				<h2 className="font-black text-[clamp(40px,8vw,88px)] leading-[0.85] tracking-[-0.07em]">
 					Barista Rush
-				</h1>
+				</h2>
 				<p className="mt-4 max-w-[48ch] text-ink-500 text-sm leading-relaxed">
 					Racik pesanan sebelum pelanggan kabur. Satu ronde 75 detik; skor
 					terbaik disimpan di perangkat ini saja.
 				</p>
 			</section>
-			{/* biome-ignore lint/correctness/useUniqueElementIds: link target for /games#barista, rendered once */}
-			<section id="barista" className="scroll-mt-28 rounded-panel bg-ink-900 p-3">
+			<section className="rounded-panel bg-ink-900 p-3">
 				<BaristaRush />
 			</section>
-			<section className="px-3 pt-16 pb-8">
+			{/* biome-ignore lint/correctness/useUniqueElementIds: game deep link, rendered once */}
+			<section id="refleks" className="mt-16 scroll-mt-28 px-3 pb-8">
 				<h2 className="font-black text-[clamp(40px,8vw,88px)] leading-[0.85] tracking-[-0.07em]">
 					Refleks
 				</h2>
