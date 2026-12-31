@@ -103,3 +103,15 @@ every material is unlit), `.hyp` 4.9 MB. Same local setup, all the checks above 
 - Two guests on the campfire log and on a sea bench.
 - 60 fps before midnight and in the finale on the development PC. Main island by day looks the same without normals.
 Not tested: a real phone (the island now has more geometry), how the music sounds.
+
+### Lighter for phones (2026-12-31, night)
+
+Rifky's phone stuttered. Cause: worldkit draws all instanced meshes every frame, on screen or not, and again for the shadow
+map, so each frame drew 383k triangles in about 270 calls on either island. Fixes: `castShadow: false` on every mesh (all
+unlit), details of the island you are not on are hidden, only the sign on your island ticks, and fewer ornaments (arches,
+candles, lotus candles, topiary, balloons, fireflies). Set `castShadow` in the GLB, not in the script: changing it at
+runtime gives the mesh a new material and the night tint is lost.
+- Now 118k (main) to 132k (party) triangles in 118 to 150 calls; GLB 172,504 visual tris, `.hyp` 4.9 MB.
+- Software GPU, phone viewport: 7-9 fps before, 10-11 fps after. What remains there is mostly worldkit's own post-processing.
+- All checks above repeated on this build and passed; day, night and the far island look the same as before.
+Not tested: a real phone.

@@ -309,7 +309,7 @@ def mesh_pavilion(kit):
                 roses(b, (q[0] * 0.98 + (0.42 if q[0] < 0 else -0.42) * -1, q[1], 0.72), 0.32, 9, rnd, 0.15)
         garland(lights, t, n, 0.35, 6, 0.075)
     b.cyl((0, 0, 4.55), 0.04, 0.04, 1.9, "gold", 5)                                      # chandelier
-    for z, r, n in ((4.55, 1.05, 10), (4.95, 0.62, 6)):
+    for z, r, n in ((4.55, 1.05, 6), (4.95, 0.62, 4)):
         for i in range(n):
             a0, a1 = i / n * 2 * math.pi, (i + 1) / n * 2 * math.pi
             x, y = math.cos(a0) * r, math.sin(a0) * r
@@ -691,7 +691,7 @@ def build(kit, root, mats, dock_xy, dock_dir):
 
     # light tunnel from the gate to the pavilion
     arch = with_mats(mesh_light_arch(kit))
-    for i, v in enumerate((9.3, 11.5, 13.7, 15.5)):
+    for i, v in enumerate((9.3, 12.4, 15.5)):
         put(arch, f"LightArch_{i}", 0, v)
         for s in (-1, 1):
             solid(f"LightArch_{i}_{s > 0}", s * 2.0, v, TOP + 1.0, (0.16, 0.16, 2.0))
@@ -717,14 +717,11 @@ def build(kit, root, mats, dock_xy, dock_dir):
     x, y = local(cu, cv)
     anchors.append(kit.empty("campfire", (x, y, TOP + 0.35), rz=ang, parent=root))
 
-    # topiary hearts beside the sign, balloons at the gate and the benches
+    # topiary hearts at the gate, balloons by the pavilion
     topiary, balloons = with_mats(mesh_topiary(kit)), with_mats(mesh_balloons(kit))
     for s in (-1, 1):
-        put(topiary, f"Topiary_{s > 0}", s * 4.3, -11.8)
-        solid(f"Topiary_{s > 0}_col", s * 4.3, -11.8, TOP + 1.3, (0.9, 0.7, 2.6))
         put(topiary, f"TopiaryGate_{s > 0}", s * 3.4, 17.2, s=0.85)
         solid(f"TopiaryGate_{s > 0}_col", s * 3.4, 17.2, TOP + 1.1, (0.8, 0.6, 2.2))
-        put(balloons, f"Balloons_{s > 0}", s * 3.2, -16.6)
         put(balloons, f"BalloonsDeck_{s > 0}", s * 4.0, 7.2)
 
     # ring of lights around the garden; the arrival side and the sea view stay open
@@ -769,18 +766,18 @@ def build(kit, root, mats, dock_xy, dock_dir):
     # candles: pairs along the path, a ring around the deck, and by the benches
     candle = with_mats(mesh_candle(kit))
     spots = [(s * 1.75, 8.2 + i * 2.2) for i in range(6) for s in (-1, 1) if abs(8.2 + i * 2.2 - 17.0) > 0.9]
-    for i in range(18):
-        a = (i + 0.5) / 18 * 2 * math.pi
+    for i in range(10):
+        a = (i + 0.5) / 10 * 2 * math.pi
         if abs(math.cos(a)) > 0.3:                                         # leave the front and the back open
             spots.append((math.cos(a) * 7.1, math.sin(a) * 7.1))
     spots += [(s * (6.0 + d), -17.1) for s in (-1, 1) for d in (-1.25, 1.25)]
-    spots += [(-8.0 + x, 12.2 - z) for x, z in heart(20, 0.15)]
+    spots += [(-8.0 + x, 12.2 - z) for x, z in heart(14, 0.15)]
     for i, (u, v) in enumerate(spots):
         put(candle, f"Candle_{i}", u, v)
     lotus = with_mats(mesh_float(kit))                                     # lotus candles on the sea by the dock and beyond the benches
     edge = radius_at(ang + math.pi / 2)
-    for i in range(16):
-        s = 1 if i % 2 else -1
+    for i in range(0, 16, 2):
+        s = 1 if i % 4 else -1
         if i < 10:
             u, v = s * (3.6 + (i * 7 % 5) * 0.9) + (2.2 if s > 0 else 0), edge + 2.5 + (i // 2) * 2.2
         else:
@@ -821,7 +818,7 @@ def build(kit, root, mats, dock_xy, dock_dir):
     # trees and flowers around the rim
     palm, tree_lights = with_mats(mesh_palm(kit)), with_mats(mesh_tree_lights(kit))
     taken = [(0, 0, 8.0), (-13.3, 4, 3.6), (13.3, 4, 3.6), (12.3, -9.0, 3.6), (0, -12, 4.2), (-6, -17, 2.6), (6, -17, 2.6),
-             (8, 12, 3.8), (-8, 12.2, 3.6), (-10.5, -7.5, 3.8), (-4.2, -11.8, 1.4), (4.2, -11.8, 1.4)]
+             (8, 12, 3.8), (-8, 12.2, 3.6), (-10.5, -7.5, 3.8)]
 
     def scatter(me, name, n, rmin, rmax, clear, trunk=None, smin=0.9, smax=1.2):
         done = 0

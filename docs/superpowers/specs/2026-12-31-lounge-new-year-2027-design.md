@@ -38,7 +38,7 @@ teleporting from a new boat on the main island.
 
 ## Budgets
 
-Visual triangles for the whole GLB at most 190k (main island 73k; raised from 130k for the ornaments). GLB at most 6 MB. Audio at most 1.5 MB.
+Visual triangles for the whole GLB at most 175k (main island 73k), and at most 135k drawn per frame. GLB at most 6 MB. Audio at most 1.5 MB.
 
 ## Acceptance
 

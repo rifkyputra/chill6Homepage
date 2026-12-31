@@ -852,6 +852,8 @@ def main():
         bake_outline(me)
 
     bpy.ops.wm.save_as_mainfile(filepath=f"{OUT}/island.blend")
+    for me in bpy.data.meshes:
+        me["castShadow"] = False  # everything is unlit: shadows would only draw it all a second time (glbToNodes reads this)
     bpy.ops.export_scene.gltf(filepath=f"{OUT}/island.glb", export_format="GLB", export_apply=True,
                               export_extras=True, export_yup=True, export_vertex_color="ACTIVE",
                               export_normals=False)  # every material is unlit, so normals are dead weight

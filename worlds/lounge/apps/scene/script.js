@@ -160,6 +160,26 @@ if (world.isClient) {
     mats[mat.name]?.push(mat)
   })
 
+  // Phones: worldkit draws every mesh each frame, on screen or not, so small things on the island you are not on are
+  // hidden (what shows from afar stays). Runs after the materials are collected: a hidden mesh has none.
+  const FAR = /^(Terrain|PartyTerrain|Sea|House|Torii|tree|pine|sakura|PartySakura|Palm|PavilionLights|RimLights|GateHeart|Big2027)/
+  const OWN = /^(swing_seat|heart_fx|sky_lantern)/ // these carry seats or are switched on and off elsewhere
+  const details = { main: [], party: [] }
+  const middle = new Vector3().setFromMatrixPosition(app.get('party_center').matrixWorld)
+  const at = new Vector3()
+  app.traverse(node => {
+    if (node.name !== 'mesh') return
+    const top = /^(\$root|Island)$/.test(node.parent?.id) ? node : node.parent // one mesh per material under a group
+    if (FAR.test(top.id) || OWN.test(top.id)) return
+    at.setFromMatrixPosition(node.matrixWorld)
+    details[Math.hypot(at.x - middle.x, at.z - middle.z) < PARTY_RADIUS ? 'party' : 'main'].push(node)
+  })
+  const showDetails = party => {
+    for (const node of details.main) node.active = !party
+    for (const node of details.party) node.active = party
+  }
+  showDetails(false)
+
   // WIB time; ?jam=0..23 overrides it for testing
   const wibHour = () => {
     const q = world.getQueryParam('jam')
@@ -349,8 +369,10 @@ if (world.isClient) {
       boardTitle.value = title
       boardNote.value = left > 0 ? 'Tengah malam WIB' : 'Untuk kita, dan tahun yang hangat'
     }
+    // each text change redraws a sign, so only the sign on this island ticks
     const time = left > 0 ? clockText(left) : '2027'
-    if (boardTime.value !== time) boardTime.value = time
+    if (atParty && boardTime.value !== time) boardTime.value = time
+    if (atParty) return
     const info = !invited ? 'Khusus tamu undangan' : left > 0 ? `${clockText(left)} lagi · naik perahu` : 'Naik perahu di dermaga'
     if (mainSignInfo.value !== info) mainSignInfo.value = info
   }
@@ -403,6 +425,7 @@ if (world.isClient) {
   const setAtParty = value => {
     atParty = value
     applyLook()
+    showDetails(value)
     if (!music) return
     if (value) {
       music.currentTime = now() % SONG
@@ -488,7 +511,7 @@ if (world.isClient) {
       color: '#ffb04a', blending: 'additive', emissive: '1.6', alphaOverLife: '0,0.9|0.6,0.6|1,0', sizeOverLife: '0,1|1,0.2',
     }),
     app.create('particles', {
-      emitting: false, shape: ['box', 34, 2.4, 34, 1, 'volume', false], direction: 1, rate: 9, max: 70, life: '5~8', speed: '0.15~0.35',
+      emitting: false, shape: ['box', 34, 2.4, 34, 1, 'volume', false], direction: 1, rate: 4, max: 32, life: '5~8', speed: '0.15~0.35',
       size: '0.17', color: '#ffe48f', blending: 'additive', emissive: '1.8', alphaOverLife: '0,0|0.2,1|0.45,0.15|0.7,1|1,0',
     }),
   ]
