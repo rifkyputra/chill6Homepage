@@ -1,7 +1,7 @@
 """Synthesise the New Year party audio: apps/scene/audio/{party,boom,horn}.mp3.
 
-party.mp3: a 64 s, 120 BPM house loop on "Auld Lang Syne" (traditional melody, public domain), original
-arrangement, no samples. boom.mp3: a firework burst. horn.mp3: the boat's two-tone horn.
+party.mp3: a 107 s, 72 BPM slow-dance loop on "Auld Lang Syne" (traditional melody, public domain), original
+arrangement for electric piano, music box and strings, no samples. boom.mp3: a firework burst. horn.mp3: the boat's two-tone horn.
 Run: python3 build_audio.py <out_dir>   (needs numpy and ffmpeg)
 """
 import subprocess
@@ -10,7 +10,7 @@ import sys
 import numpy as np
 
 SR = 44100
-BEAT = 0.5
+BEAT = 60 / 72
 OUT = sys.argv[1]
 rng = np.random.default_rng(2027)
 A4 = 69
@@ -62,59 +62,56 @@ def add(buf, at, sig, gain=1.0):
         buf[:len(sig) - k] += sig[k:] * gain
 
 
+def tone(m, dur, kind):
+    """Soft electric piano ("ep"), music box ("box") or string ("str") note."""
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    f = hz(m)
+    if kind == "ep":
+        sig = (np.sin(2 * np.pi * f * t + 1.1 * np.exp(-t * 3.5) * np.sin(2 * np.pi * f * t)) + 0.12 * np.sin(4 * np.pi * f * t) * np.exp(-t * 5)) * np.exp(-t * 1.5)
+        a, r = 0.006, 0.25
+    elif kind == "box":
+        sig = np.sin(2 * np.pi * f * t) * np.exp(-t * 2.4) + 0.25 * np.sin(2 * np.pi * f * 3.93 * t) * np.exp(-t * 9)
+        a, r = 0.002, 0.15
+    else:
+        vib = 0.0025 * np.sin(2 * np.pi * 5.1 * t) * np.clip(t - 0.4, 0, 1)
+        sig = sum(np.sin(2 * np.pi * f * k * (1 + d) * t + k * vib * f) / k ** 1.7 for k in range(1, 7) for d in (-0.0018, 0.0018)) * 0.5
+        a, r = min(0.45, dur * 0.3), min(0.7, dur * 0.4)
+    na, nr = int(a * SR), int(r * SR)
+    sig[:na] *= np.linspace(0, 1, na)
+    sig[-nr:] *= np.linspace(1, 0, nr)
+    return sig
+
+
 def party():
-    drums, bass, pads, lead = (np.zeros(N) for _ in range(4))
-    t = np.arange(int(0.32 * SR)) / SR
-    kick = np.sin(2 * np.pi * (48 * t + 9 * (1 - np.exp(-t * 32)))) * np.exp(-t * 11)
-    nh = rng.standard_normal(int(0.07 * SR))
-    hat = np.diff(nh, prepend=0) * np.exp(-np.arange(len(nh)) / SR * 70)
-    nc = rng.standard_normal(int(0.2 * SR))
-    clap = np.diff(nc, prepend=0) * np.exp(-np.arange(len(nc)) / SR * 24)
-    for beat in range(BARS * 4):
-        bar = beat // 4
-        fill = bar % 16 == 15 and beat % 4 >= 2
-        if bar >= 2 and not fill:
-            add(drums, beat * BEAT, kick, 0.95)
-        add(drums, (beat + 0.5) * BEAT, hat, 0.20)
-        if bar >= 8:
-            add(drums, (beat + 0.25) * BEAT, hat, 0.07)
-            add(drums, (beat + 0.75) * BEAT, hat, 0.09)
-        if beat % 2 and bar >= 4:
-            add(drums, beat * BEAT, clap, 0.20)
-        if fill:
-            for k in range(4):
-                add(drums, (beat + k / 4) * BEAT, clap, 0.09 + 0.03 * k)
-        name = CHORDS[bar % 16]
-        n = int(0.23 * SR)
-        add(bass, (beat + 0.5) * BEAT, saw(hz(BASS[name]), n) * env(n, 0.004, 0.08, 0.5, 0.05), 0.34)
-        if bar >= 16:
-            add(bass, (beat + 0.25) * BEAT, saw(hz(BASS[name] + 12), n // 2) * env(n // 2, 0.004, 0.05, 0.4, 0.04), 0.14)
+    """Two passes of the melody: piano and music box first, then strings join."""
+    dry, wet = np.zeros(N), np.zeros(N)
     for bar in range(BARS):
-        for hit in (0, 0.75, 1.5, 2.5, 3.25):                     # offbeat piano-house stabs
-            n = int(0.30 * SR)
-            for m in CH[CHORDS[bar % 16]]:
-                add(pads, (bar * 4 + hit) * BEAT, (saw(hz(m + 12), n) + saw(hz(m + 12), n, 0.004)) * env(n, 0.003, 0.18, 0.25, 0.08), 0.065)
+        name, at, full = CHORDS[bar % 16], bar * 4 * BEAT, bar >= 16
+        notes = CH[name]
+        add(dry, at, tone(BASS[name] + 12, 3.9 * BEAT, "ep"), 0.30)
+        for i, k in enumerate((0, 1, 2, 1, 0, 2, 1, 2)):           # broken chords
+            add(dry, at + i * BEAT / 2, tone(notes[k], 1.4, "ep"), 0.13 if i % 2 else 0.17)
+        for m in notes:
+            add(wet, at, tone(m, 4.6 * BEAT, "str"), 0.085 if full else 0.045)
     for rep in range(2):
         at = rep * 64
         for m, d in MELODY:
-            n = int((d * BEAT + 0.10) * SR)
-            tt = np.arange(n) / SR
-            if rep == 0:                                           # bells first, then the full lead
-                sig = (np.sin(2 * np.pi * hz(m + 12) * tt) + 0.4 * np.sin(2 * np.pi * hz(m + 12) * 3.01 * tt) * np.exp(-tt * 9)) * np.exp(-tt * 2.6)
-                sig[:60] *= np.linspace(0, 1, 60)
-                sig[-400:] *= np.linspace(1, 0, 400)
-                add(lead, at * BEAT, sig, 0.30)
+            add(dry, at * BEAT, tone(m, d * BEAT + 0.9, "ep"), 0.42)
+            if rep == 0:
+                add(wet, at * BEAT, tone(m + 24, 1.6, "box"), 0.07)
             else:
-                sig = (saw(hz(m + 12), n, 0.005) + saw(hz(m + 12), n, -0.005) + 0.6 * saw(hz(m), n)) * env(n, 0.01, 0.12, 0.7, 0.10)
-                add(lead, at * BEAT, sig, 0.17)
+                add(wet, at * BEAT, tone(m + 12, d * BEAT + 0.45, "str"), 0.13)
             at += d
-    phase = (np.arange(N) / SR % BEAT) / BEAT                       # sidechain pump
-    pump = 0.35 + 0.65 * np.clip(phase * 2.2, 0, 1)
-    echo = sum(np.roll(lead, int(k * 0.75 * BEAT * SR)) * 0.32 ** k for k in (1, 2, 3))
-    mono = drums + (bass + pads) * pump + lead * (0.6 + 0.4 * pump)
-    left = mono + echo * 0.8 + np.roll(pads, 500) * 0.25
-    right = mono + np.roll(echo, 900) * 0.8 + np.roll(pads, 1100) * 0.25
-    return np.stack([left, right], 1)
+    n = int(2.6 * SR)                                              # hall reverb, wrapped so the loop is seamless
+    env_r = np.exp(-np.arange(n) / SR * 2.4)
+    out = []
+    for _ in range(2):
+        ir = np.zeros(N)
+        ir[:n] = np.convolve(rng.standard_normal(n), np.ones(6) / 6, "same") * env_r
+        ir /= np.sqrt(np.sum(ir ** 2))
+        out.append(dry + 0.8 * wet + 0.42 * np.fft.irfft(np.fft.rfft(dry * 0.7 + wet) * np.fft.rfft(ir), N))
+    return np.stack(out, 1)
 
 
 def boom():
@@ -138,13 +135,13 @@ def horn():
 
 
 def write(name, sig, peak, rate):
-    sig = np.tanh(sig / np.max(np.abs(sig)) * 1.25)
+    sig = np.tanh(sig / np.max(np.abs(sig)) * 1.1)
     pcm = (sig / np.max(np.abs(sig)) * peak * 32767).astype("<i2").tobytes()
     ch = 1 if sig.ndim == 1 else 2
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "s16le", "-ar", str(SR), "-ac", str(ch), "-i", "-",
                     "-b:a", rate, f"{OUT}/{name}.mp3"], input=pcm, check=True)
 
 
-write("party", party(), 0.85, "128k")
+write("party", party(), 0.8, "96k")
 write("boom", boom(), 0.9, "80k")
 write("horn", horn(), 0.7, "80k")

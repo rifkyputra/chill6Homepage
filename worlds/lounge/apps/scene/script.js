@@ -10,22 +10,45 @@ const NIGHT_GLOW = 1.1 // lamps and windows read brighter against the dark
 const NIGHT_SUN = { color: '#c2cdff', intensity: 0.9 }
 const EXIT = [0, -0.3, -0.8] // standing up: a step out in front of the seat (anchor space), down to the ground
 const JURNAL = 'https://chill6.space/jurnal'
+const DANCE = ['seat_dance_1', 'seat_dance_2'] // two places facing each other on the pavilion's turning pivot
 const SEATS = [
   'seat_bench_1', 'seat_bench_2', 'seat_bench_3', 'seat_bench_4', 'seat_swing',
-  'seat_party_1', 'seat_party_2', 'seat_party_3', 'seat_party_4',
+  'seat_party_1', 'seat_party_2', 'seat_party_3', 'seat_party_4', 'seat_party_5', 'seat_party_6', // tables for two
+  'seat_party_7', 'seat_party_8', 'seat_party_9', 'seat_party_10', // the log by the campfire, then the sea-view
+  'seat_party_11', 'seat_party_12', // benches
+  ...DANCE,
 ]
+const DANCE_EXIT = [0, 0.05, 0.5] // a step back from the partner
 const SWING_LOCAL = new Vector3(0, -1.965, 0) // board top, below the pivot (see island_build.py)
 const SWING_AMP = 0.38
 const SWING_PERIOD = 3.2
 
+// The party is by invitation: chill6.space/lounge/?undangan=<code>. Only this hash of the code is public; the server
+// checks it. null opens the party to everyone.
+const INVITE_HASH = '1pjp65ebrr6'
+const inviteHash = text => {
+  let a = 0xdeadbeef
+  let b = 0x41c6ce57
+  for (let r = 0; r < 500; r++) {
+    for (let i = 0; i < text.length; i++) {
+      const c = text.charCodeAt(i) + r
+      a = Math.imul(a ^ c, 2654435761)
+      b = Math.imul(b ^ c, 1597334677)
+    }
+  }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909)
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909)
+  return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36)
+}
+
 // New Year party island (party_build.py): reached by teleport from the boat at the main dock
 const NEW_YEAR = 1798736400 // 2027-01-01 00:00 WIB, unix seconds
-const FINALE = 600 // seconds of dense fireworks after midnight
+const FINALE = 600 // seconds of fireworks and sky lanterns after midnight
 const HUSH = 12 // no fireworks in the last seconds before midnight
 const PARTY_RADIUS = 60 // a player this close to the party centre is at the party
-const BEAT = 0.5 // party.mp3 is 120 BPM
-const SONG = 64 // and 64 s long
-const PARTY_COLORS = ['#ff5fa8', '#ffd45c', '#5fe6ff', '#b4ff6b', '#c08bff', '#ff8a4c']
+const SONG = (128 * 60) / 72 // party.mp3: 32 bars at 72 BPM
+const PARTY_COLORS = ['#ffd9a0', '#ff8fb4', '#ffc2d4', '#ffb45c', '#fff0dc']
+const PARTY_TOON = [0.5, 0.38, 0.52] // a warmer dusk than NIGHT_TOON, for players on the party island
 
 app.configure(() => [
   { key: 'skyDay', type: 'file', kind: 'texture', label: 'Sky (day)' },
@@ -33,7 +56,7 @@ app.configure(() => [
   { key: 'avatarCowok', type: 'file', kind: 'avatar', label: 'Avatar Cowok' },
   { key: 'avatarCewek', type: 'file', kind: 'avatar', label: 'Avatar Cewek' },
   { key: 'sit', type: 'file', kind: 'emote', label: 'Sit emote' },
-  { key: 'dance', type: 'file', kind: 'emote', label: 'Dance emote' },
+  { key: 'dance', type: 'file', kind: 'emote', label: 'Slow dance emote' },
   { key: 'music', type: 'file', kind: 'audio', label: 'Party music' },
   { key: 'boom', type: 'file', kind: 'audio', label: 'Firework sound' },
   { key: 'horn', type: 'file', kind: 'audio', label: 'Boat horn' },
@@ -88,6 +111,34 @@ if (world.isServer) {
   world.on('leave', e => {
     if (free(e.playerId)) app.send('seats', seats)
   })
+
+  // invitations: a guest stays invited until the server restarts
+  const guests = {} // player id -> true
+  const vec = id => new Vector3().setFromMatrixPosition(app.get(id).matrixWorld)
+  const center = vec('party_center')
+  const mainDock = vec('arrive_main')
+  app.on('board', (code, networkId) => {
+    const p = playerFor(networkId)
+    if (!p) return
+    if (INVITE_HASH === null || (typeof code === 'string' && code.length <= 64 && inviteHash(code) === INVITE_HASH)) guests[p.id] = true
+    app.send(guests[p.id] ? 'welcome' : 'refused', p.id)
+  })
+  // anyone who gets there without an invitation is brought back to the main dock
+  let guard = 0
+  app.on('update', dt => {
+    guard += dt
+    if (guard < 1) return
+    guard = 0
+    if (INVITE_HASH === null) return
+    for (const p of world.getPlayers()) {
+      const at = p.position
+      if (!guests[p.id] && Math.hypot(at.x - center.x, at.z - center.z) < PARTY_RADIUS) {
+        if (free(p.id)) app.send('seats', seats)
+        p.teleport(mainDock, new Euler().setFromRotationMatrix(app.get('arrive_main').matrixWorld, 'YXZ').y)
+        app.send('refused', p.id)
+      }
+    }
+  })
 }
 
 // ---------------------------------------------------------------- client
@@ -100,7 +151,7 @@ if (world.isClient) {
   app.add(sky)
 
   // materials by name (island_build.py): Toon, Glow, Outline
-  const mats = { Toon: [], Glow: [], Outline: [], Neon: [], Disco1: [], Disco2: [], Disco3: [], Disco4: [] }
+  const mats = { Toon: [], Glow: [], Outline: [], Neon: [], HeartFx: [] }
   const seen = new Set()
   app.traverse(node => {
     const mat = node.material
@@ -116,13 +167,16 @@ if (world.isClient) {
     return (Date.now() / 3600000 + 7) % 24
   }
   let night = null
+  let look3d = null
   let atParty = false
   const applyLook = () => {
     const h = wibHour()
     const isNight = atParty || h < 6 || h >= 18 // the party island is always at night
-    if (isNight === night) return
+    const next = atParty ? 'party' : isNight ? 'night' : 'day'
+    if (next === look3d) return
+    look3d = next
     night = isNight
-    const t = night ? NIGHT_TOON : [1, 1, 1]
+    const t = atParty ? PARTY_TOON : night ? NIGHT_TOON : [1, 1, 1]
     for (const mat of mats.Toon) mat.color.setRGB(t[0], t[1], t[2])
     for (const mat of mats.Glow) mat.color.setScalar(night ? NIGHT_GLOW : 1)
     for (const mat of mats.Outline) mat.color.setRGB(t[0] * OUTLINE, t[1] * OUTLINE, t[2] * OUTLINE)
@@ -146,9 +200,9 @@ if (world.isClient) {
       sitting = mine
       me.applyEffect({
         anchor: anchors[mine],
-        emote: props.sit?.url,
+        emote: DANCE.includes(mine) ? props.dance?.url : props.sit?.url,
         cancellable: true,
-        exit: EXIT,
+        exit: DANCE.includes(mine) ? DANCE_EXIT : EXIT,
         onEnd: () => {
           if (sitting !== mine) return
           sitting = null
@@ -162,12 +216,12 @@ if (world.isClient) {
   }
   for (const id of SEATS) {
     const action = app.create('action', {
-      label: 'Duduk',
-      distance: 2.2,
+      label: DANCE.includes(id) ? 'Dansa berdua' : 'Duduk',
+      distance: DANCE.includes(id) ? 3 : 2.2,
       duration: 0.3,
       onTrigger: () => app.send('sit', id),
     })
-    action.position.y = 0.25
+    action.position.y = DANCE.includes(id) ? 1.1 : 0.25
     anchors[id].add(action)
     seatActions[id] = action
   }
@@ -223,16 +277,19 @@ if (world.isClient) {
     return ui
   }
 
-  // signs at the docks and the LED wall above the stage
+  const inviteCode = world.getQueryParam('undangan') || ''
+  const invited = INVITE_HASH === null || inviteHash(inviteCode) === INVITE_HASH // for the texts only; the server decides
+
+  // signs at the docks and the countdown sign behind the pavilion
   const mainSign = signUI('sign_main', 430, 116)
-  mainSign.add(text('PESTA TAHUN BARU 2027', 30, '#ffd45c', { margin: 4 }))
+  mainSign.add(text('MALAM TAHUN BARU 2027', 30, '#ffc9a0', { margin: 4 }))
   const mainSignInfo = text('', 23, '#ffffff', { margin: 4 })
   mainSign.add(mainSignInfo)
   const partySign = signUI('sign_party', 430, 116)
-  partySign.add(text('PULANG KE LOUNGE', 32, '#5fe6ff', { margin: 4 }))
+  partySign.add(text('PULANG KE LOUNGE', 32, '#ffc9a0', { margin: 4 }))
   partySign.add(text('Naik perahu di dermaga', 23, '#ffffff', { margin: 4 }))
   for (const [id, value, color] of [
-    ['sign_main', 'CHILL6 LOUNGE', '#ffd45c'],
+    ['sign_main', 'CHILL6 LOUNGE', '#ffc9a0'],
     ['sign_party', 'SELAMAT DATANG!', '#ff8ac0'],
   ]) {
     const back = signUI(id, 430, 116) // the side facing the sea
@@ -240,10 +297,10 @@ if (world.isClient) {
     back.rotation.y = Math.PI
     back.add(text(value, 40, color))
   }
-  const board = signUI('party_board', 1480, 620, { res: 1 })
-  const boardTitle = text('', 84, '#ff8ac0', { margin: 14 })
-  const boardTime = text('', 230, '#ffd45c', { margin: 26 })
-  const boardNote = text('', 56, '#ffffff', { margin: 14 })
+  const board = signUI('party_board', 540, 196)
+  const boardTitle = text('', 26, '#ff9fc0', { margin: 4 })
+  const boardTime = text('', 78, '#ffd9a0', { margin: 9 })
+  const boardNote = text('', 21, '#ffffff', { margin: 4 })
   board.add(boardTitle)
   board.add(boardTime)
   board.add(boardNote)
@@ -268,7 +325,7 @@ if (world.isClient) {
   }
   const showBig = screenText(340, 170, 130, 0.17)
   const showGreeting = screenText(340, 120, 38, 0.13)
-  const showCrossing = screenText(340, 60, 24, 0.5)
+  const showCrossing = screenText(340, 70, 24, 0.38)
   const fade = app.create('ui', {
     space: 'screen', width: 4000, height: 3000, res: 0.02, pivot: 'center', position: [0.5, 0.5, 0], pointerEvents: false,
     backgroundColor: 'rgba(11, 10, 30, 0)',
@@ -287,14 +344,14 @@ if (world.isClient) {
     const since = t - NEW_YEAR
     showBig(left > 0 && left <= 10 ? String(left) : '')
     showGreeting(left <= 0 && since < 12 ? 'Selamat Tahun Baru\n2027!' : '')
-    const title = left > 0 ? 'MENUJU 2027' : 'SELAMAT TAHUN BARU'
+    const title = left > 0 ? 'MENUJU 2027, BERSAMAMU' : 'SELAMAT TAHUN BARU'
     if (boardTitle.value !== title) {
       boardTitle.value = title
-      boardNote.value = left > 0 ? 'Tengah malam WIB' : 'Semoga tahun ini hangat dan bahagia'
+      boardNote.value = left > 0 ? 'Tengah malam WIB' : 'Untuk kita, dan tahun yang hangat'
     }
     const time = left > 0 ? clockText(left) : '2027'
     if (boardTime.value !== time) boardTime.value = time
-    const info = left > 0 ? `${clockText(left)} lagi · naik perahu` : 'Naik perahu di dermaga'
+    const info = !invited ? 'Khusus tamu undangan' : left > 0 ? `${clockText(left)} lagi · naik perahu` : 'Naik perahu di dermaga'
     if (mainSignInfo.value !== info) mainSignInfo.value = info
   }
 
@@ -322,30 +379,21 @@ if (world.isClient) {
       crossing = null
     }
   }
-  const boatAction = (id, label, to, message) => {
-    const action = app.create('action', { label, distance: 4.5, duration: 0.5, onTrigger: () => cross(to, message) })
+  const boatAction = (id, label, onTrigger) => {
+    const action = app.create('action', { label, distance: 4.5, duration: 0.5, onTrigger })
     app.get(id).add(action)
   }
-  boatAction('board_main', 'Naik ke Pesta 2027', 'arrive_party', 'Berlayar ke Pesta 2027...')
-  boatAction('board_party', 'Pulang ke Lounge', 'arrive_main', 'Berlayar pulang...')
-
-  // dance until the player moves
-  const dance = app.create('action', {
-    label: 'Joget',
-    distance: 5.5,
-    duration: 0.3,
-    onTrigger: () => {
-      dance.active = false
-      world.getPlayer().applyEffect({
-        emote: props.dance?.url,
-        cancellable: true,
-        onEnd: () => {
-          dance.active = true
-        },
-      })
-    },
+  boatAction('board_main', invited ? 'Berlayar ke pulau kita' : 'Khusus undangan', () => app.send('board', inviteCode))
+  boatAction('board_party', 'Pulang ke Lounge', () => cross('arrive_main', 'Berlayar pulang...'))
+  app.on('welcome', id => {
+    if (id === world.getPlayer()?.id) cross('arrive_party', 'Berlayar berdua, menuju 2027...')
   })
-  app.get('party_floor').add(dance)
+  let noteTimer = 0
+  app.on('refused', id => {
+    if (id !== world.getPlayer()?.id) return
+    showCrossing('Malam ini khusus tamu undangan')
+    noteTimer = 3.5
+  })
 
   // music: in step with the shared clock, only at the party
   const music = props.music?.url
@@ -359,7 +407,7 @@ if (world.isClient) {
     if (value) {
       music.currentTime = now() % SONG
       music.play()
-      music.fade(0.45, 1.5)
+      music.fade(0.5, 3)
     } else {
       music.stop()
       music.volume = 0
@@ -386,32 +434,27 @@ if (world.isClient) {
   }
   const launch = (slot, finale) => {
     const r = k => rand(slot, k)
-    // behind the stage as seen from the dance floor (-V is +Z here), wider in the finale
-    const from = new Vector3((r(1) - 0.5) * (finale ? 110 : 70), 0, 42 + r(2) * 30).applyMatrix4(skyMatrix)
-    const height = 34 + r(3) * 24
+    // over the open sea behind the letters (-V is +Z here), wider in the finale
+    const from = new Vector3((r(1) - 0.5) * (finale ? 100 : 60), 0, 50 + r(2) * 30).applyMatrix4(skyMatrix)
+    const height = 26 + r(3) * 22
     const color = PARTY_COLORS[Math.floor(r(4) * PARTY_COLORS.length)]
-    const inner = PARTY_COLORS[Math.floor(r(5) * PARTY_COLORS.length)]
-    const rise = 1.1
+    const rise = 1.3
     emit({
-      shape: ['cone', 0.05, 1, 0], bursts: [{ time: 0, count: 10 }], max: 10, duration: rise,
-      speed: `${(height / rise * 0.86).toFixed(1)}~${(height / rise).toFixed(1)}`, life: String(rise), size: '1.4',
-      color: '#ffe2a0', alphaOverLife: '0,0.9|0.8,0.7|1,0',
+      shape: ['cone', 0.05, 1, 0], bursts: [{ time: 0, count: 8 }], max: 8, duration: rise,
+      speed: `${(height / rise * 0.88).toFixed(1)}~${(height / rise).toFixed(1)}`, life: String(rise), size: '1.1',
+      color: '#ffe2a0', alphaOverLife: '0,0.7|0.8,0.5|1,0',
     }, from, rise + 0.3)
     setTimeout(() => {
       const at = new Vector3(from.x, from.y + height, from.z)
-      const big = 15 + r(6) * 9
+      const big = 11 + r(6) * 6
+      // a slow golden willow: long life, gentle fall
       emit({
-        shape: ['sphere', 0.3, 0], bursts: [{ time: 0, count: 120 }], max: 120, duration: 2.4,
-        speed: `${(big * 0.94).toFixed(1)}~${big.toFixed(1)}`, life: '1.5~2.2', size: '3', color, emissive: '2',
-        force: new Vector3(0, -5, 0), alphaOverLife: '0,1|0.6,0.9|1,0', sizeOverLife: '0,1|1,0.35',
-      }, at, 2.6)
-      emit({
-        shape: ['sphere', 0.3, 0], bursts: [{ time: 0, count: 40 }], max: 40, duration: 2,
-        speed: (big * 0.5).toFixed(1), life: '1.1~1.7', size: '2.4', color: inner, emissive: '2',
-        force: new Vector3(0, -5, 0), alphaOverLife: '0,1|0.6,0.9|1,0', sizeOverLife: '0,1|1,0.35',
-      }, at, 2.2)
-      if (props.boom?.url && (atParty || finale)) {
-        world.playSound(props.boom.url, { volume: atParty ? 0.22 : 0.08, playbackRate: 0.85 + r(7) * 0.4 })
+        shape: ['sphere', 0.3, 0], bursts: [{ time: 0, count: 110 }], max: 110, duration: 3.4,
+        speed: `${(big * 0.8).toFixed(1)}~${big.toFixed(1)}`, life: '2.2~3.2', size: '2.2', color, emissive: '1.8',
+        force: new Vector3(0, -3.2, 0), alphaOverLife: '0,1|0.5,0.8|1,0', sizeOverLife: '0,1|1,0.3',
+      }, at, 3.8)
+      if (props.boom?.url && finale) {
+        world.playSound(props.boom.url, { volume: atParty ? 0.1 : 0.04, playbackRate: 0.65 + r(7) * 0.2 })
       }
     }, rise * 1000)
   }
@@ -420,46 +463,106 @@ if (world.isClient) {
     const t = now()
     const since = t - NEW_YEAR
     const finale = since >= 0 && since < FINALE
-    const slot = Math.floor(t / (finale ? 0.7 : 4))
+    const slot = Math.floor(t / (finale ? 1.6 : 11))
     if (slot === lastSlot) return
     lastSlot = slot
     if (!night || (since < 0 && since > -HUSH)) return
     launch(slot, finale)
   }
 
-  // confetti over the dance floor during the finale
-  const confetti = PARTY_COLORS.slice(0, 4).map(color => {
+  // rose petals drifting over the pavilion, more of them in the finale
+  const petals = ['#ff8fb4', '#ffc2d4', '#e0506e'].map(color => {
     const node = app.create('particles', {
-      emitting: false, shape: ['box', 16, 0.5, 16, 1, 'volume', false], direction: 1, rate: 14, max: 90, life: '5', speed: '0.3',
-      size: '0.16', color, rotate: '0~360', rotateOverLife: '0,0|1,540', force: new Vector3(0, -0.35, 0),
-      velocityLinear: new Vector3(0, -0.6, 0), alphaOverLife: '0,1|0.9,1|1,0',
+      emitting: false, shape: ['box', 11, 0.5, 11, 1, 'volume', false], direction: 1, rate: 3, max: 80, life: '8', speed: '0.25',
+      size: '0.13', color, rotate: '0~360', rotateOverLife: '0,0|1,300', velocityLinear: new Vector3(0.12, -0.75, 0),
+      alphaOverLife: '0,0|0.1,1|0.85,1|1,0',
     })
-    node.position.set(partyCenter.x, partyCenter.y + 9, partyCenter.z)
+    node.position.set(partyCenter.x, partyCenter.y + 6.2, partyCenter.z)
     app.add(node)
     return node
   })
+  // campfire and fireflies, only while someone is here to see them
+  const ambience = [
+    app.create('particles', {
+      emitting: false, shape: ['cone', 0.22, 1, 8], rate: 20, max: 40, life: '0.6~1.1', speed: '0.9~1.5', size: '0.34',
+      color: '#ffb04a', blending: 'additive', emissive: '1.6', alphaOverLife: '0,0.9|0.6,0.6|1,0', sizeOverLife: '0,1|1,0.2',
+    }),
+    app.create('particles', {
+      emitting: false, shape: ['box', 34, 2.4, 34, 1, 'volume', false], direction: 1, rate: 9, max: 70, life: '5~8', speed: '0.15~0.35',
+      size: '0.17', color: '#ffe48f', blending: 'additive', emissive: '1.8', alphaOverLife: '0,0|0.2,1|0.45,0.15|0.7,1|1,0',
+    }),
+  ]
+  ambience[0].position.copy(worldPos('campfire'))
+  ambience[1].position.set(partyCenter.x, partyCenter.y + 1.6, partyCenter.z)
+  for (const node of ambience) app.add(node)
+  const isFinale = () => now() >= NEW_YEAR && now() < NEW_YEAR + FINALE
 
-  // lights on the beat
-  const discoMats = [mats.Disco1, mats.Disco2, mats.Disco3, mats.Disco4]
-  let lastBeat = null
+  // glow of the 2027 letters and the gate heart: a slow breath
   const updateLights = () => {
+    const breath = 0.86 + 0.14 * Math.sin(now() * 1.3)
+    for (const mat of mats.Neon) mat.color.set('#ffb3a7').multiplyScalar(breath * 1.15)
+    const finale = isFinale()
+    for (const node of ambience) if (node.emitting !== atParty) node.emitting = atParty
+    for (const node of petals) {
+      if (node.emitting !== atParty) node.emitting = atParty
+      if (node.rate !== (finale ? 10 : 3)) node.rate = finale ? 10 : 3
+    }
+  }
+
+  // sky lanterns rise from the sea behind the letters, deterministic like the fireworks
+  const ease = x => 1 - (1 - x) * (1 - x)
+  const lanterns = Array.from({ length: 12 }, (_, i) => app.get(`sky_lantern_${i + 1}`)).map((node, i) => ({
+    node, i, x: node.position.x, z: node.position.z, y: node.position.y, on: null,
+  }))
+  const updateLanterns = () => {
     const t = now()
-    const beat = Math.floor(t / BEAT)
-    if (beat === lastBeat) return
-    lastBeat = beat
-    const finale = t >= NEW_YEAR && t < NEW_YEAR + FINALE
-    discoMats.forEach((list, i) => {
-      for (const mat of list) mat.color.set(PARTY_COLORS[(beat + i) % PARTY_COLORS.length]).multiplyScalar((beat + i) % 2 ? 0.75 : 0.32)
-    })
-    for (const mat of mats.Neon) mat.color.set(finale ? PARTY_COLORS[beat % PARTY_COLORS.length] : beat % 2 ? '#ffd45c' : '#ffbe3a')
-    for (const node of confetti) if (node.emitting !== (finale && atParty)) node.emitting = finale && atParty
+    const finale = isFinale()
+    for (const l of lanterns) {
+      const period = 64
+      const phase = (t + (l.i * period) / 12) % period
+      const on = !!night && (finale || l.i % 3 === 0)
+      if (on !== l.on) {
+        l.on = on
+        l.node.active = on
+      }
+      if (!on) continue
+      l.node.position.set(l.x + Math.sin(t * 0.21 + l.i) * 2.2, l.y + 6 + phase * 0.75, l.z + phase * 0.35 + Math.cos(t * 0.17 + l.i) * 1.5)
+      l.node.scale.setScalar(Math.min(1, phase / 4, (period - phase) / 8))
+    }
+  }
+
+  // the heart firework: every 45 s, every 12 s in the finale
+  const heart = app.get('heart_fx')
+  heart.active = false
+  let heartOn = false
+  const updateHeart = () => {
+    const t = now()
+    const left = NEW_YEAR - t
+    const age = left <= 0 ? -left % (isFinale() ? 12 : 45) : (45 - (left % 45)) % 45
+    const on = !!night && age < 4.2 && !(left > 0 && left < HUSH)
+    if (on !== heartOn) {
+      heartOn = on
+      heart.active = on
+      if (on && atParty && props.boom?.url) world.playSound(props.boom.url, { volume: 0.08, playbackRate: 0.6 })
+    }
+    if (!on) return
+    heart.scale.setScalar(Math.max(0.02, 0.62 * ease(Math.min(1, age / 1.1)) + age * 0.015))
+    const fade = age < 2.4 ? 1 : Math.max(0, 1 - (age - 2.4) / 1.8)
+    for (const mat of mats.HeartFx) {
+      mat.color.set('#ff9dbd').multiplyScalar(fade * 1.15)
+      mat.color.r += 0.018 * (1 - fade) // towards the night sky, not black
+      mat.color.g += 0.022 * (1 - fade)
+      mat.color.b += 0.1 * (1 - fade)
+    }
   }
 
   const boats = ['boat_main', 'boat_party'].map(id => {
     const node = app.get(id)
     return { node, y: node.position.y, rest: node.quaternion.clone() }
   })
-  const discoBall = app.get('disco_ball')
+  const dancePivot = app.get('dance_pivot')
+  const yAxis = new Vector3(0, 1, 0)
+  const pivotRest = dancePivot.quaternion.clone()
   const zAxis = new Vector3(0, 0, 1)
   const qRoll = new Quaternion()
 
@@ -479,14 +582,18 @@ if (world.isClient) {
       checkPlace()
       updateCountdown()
     }
+    if (noteTimer > 0 && (noteTimer -= dt) <= 0 && !crossing) showCrossing('')
     updateLights()
     updateFireworks()
+    updateLanterns()
+    updateHeart()
     const time = world.getTime()
     boats.forEach((boat, i) => {
       boat.node.position.y = boat.y + 0.07 * Math.sin(time * 1.1 + i * 2)
       boat.node.quaternion.copy(boat.rest).multiply(qRoll.setFromAxisAngle(zAxis, 0.035 * Math.sin(time * 0.9 + i)))
     })
-    if (atParty) discoBall.rotation.y = time * 0.5
+    // the couple turns once every 40 s
+    if (atParty) dancePivot.quaternion.copy(pivotRest).multiply(qRoll.setFromAxisAngle(yAxis, (time / 40) * Math.PI * 2))
     const target = seatMap.seat_swing ? SWING_AMP : 0
     amp += (target - amp) * Math.min(1, dt * 0.8)
     const angle = amp * Math.sin((world.getTime() / SWING_PERIOD) * Math.PI * 2)

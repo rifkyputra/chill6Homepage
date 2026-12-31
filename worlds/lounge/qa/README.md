@@ -82,3 +82,24 @@ Not tested: a real phone, more than two players at the party, how the music soun
 `qa_check --profile game --no-uv` on the party meshes: no degenerate or non-manifold geometry. Accepted results: inward
 normals (outline shells, by design), coplanar faces between same-coloured digit bars on the sail and gate balloons,
 small detached parts (coconuts, one speaker light) and the hanging disco ball, unapplied palm scale (instances).
+
+### Private, romantic revision (2026-12-31, evening)
+
+126,892 visual tris (budget 130k), 17,644 collider tris, `island.glb` 5.9 MB, audio 1.3 MB, `.hyp` 8.1 MB. Main-island
+objects: none moved. Same local setup as above, real key presses:
+- Invitation: the guest crosses; a player without a code and one with a wrong code are refused; a player moved onto the
+  island by script without an invitation is back at the main dock within 3 s.
+- Two guests: slow dance facing each other (0.72 m apart), table for two, sea bench, standing up again, trip home. Music
+  plays only on the island.
+- Midnight: greeting, heart, willows, lanterns; 59 fps before and 60 fps in the finale.
+- Party ring holds at 42 m and the main ring at 88 m. Main benches, swing, mirror and journal door still work.
+Not tested: a real phone, how the music sounds.
+
+### More ornaments (2026-12-31, night)
+
+184,608 visual tris (budget raised to 190k), 17,908 collider tris, `island.glb` 2.7 MB (normals are no longer exported,
+every material is unlit), `.hyp` 4.9 MB. Same local setup, all the checks above repeated and passed, plus:
+- On foot from the gate through the light tunnel, over the deck and out the back; the railing and the pond stop you.
+- Two guests on the campfire log and on a sea bench.
+- 60 fps before midnight and in the finale on the development PC. Main island by day looks the same without normals.
+Not tested: a real phone (the island now has more geometry), how the music sounds.

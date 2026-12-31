@@ -12,8 +12,8 @@ worldkit adds -0.05 to Y and scales by the avatar's root-to-hips height.
 The pose sits on an anchor placed at the seat's top surface: hips a little above and behind it,
 thighs forward, shins down, hands on the thighs. Spine and head breathe on a 4 s loop.
 
-The dance is a 2 s, four-beat loop at 120 BPM (the party music): knees bounce on every beat, hips and
-chest sway over two beats, and the raised arms pump in turn.
+The dance is a slow dance for two: a four-beat loop at 72 BPM (the party music). The arms reach forward around
+the partner, the weight rolls from one foot to the other, and the head leans in.
 """
 import json
 import math
@@ -87,34 +87,33 @@ def sit_keys():
 
 
 def dance_keys():
-    keys, dur = 32, 2.0
+    keys, dur = 32, 4 * 60 / 72
     times, rot, hips = [], {name: [] for name, _, _ in BONES}, []
     for i in range(keys + 1):
-        beat = 4 * i / keys
-        dip = 0.5 + 0.5 * math.cos(2 * math.pi * beat)      # 1 on the beat: knees bent
-        sway = math.sin(math.pi * beat)                      # left, right over two beats
-        pump = math.sin(2 * math.pi * beat)
-        knee = 14 + 24 * dip
+        sway = math.sin(2 * math.pi * i / keys)              # left, right over four beats
+        lift = math.sin(2 * math.pi * i / keys + math.pi / 2) ** 2
+        lean = 5 * sway
         times.append(dur * i / keys)
         pose = {
-            "mixamorigHips": q(y=6 * sway, z=10 * sway),
-            "mixamorigSpine": q(x=4 * dip, y=-5 * sway),
-            "mixamorigSpine1": q(y=-6 * sway, z=-8 * sway),
-            "mixamorigNeck": q(y=5 * sway),
-            "mixamorigHead": q(x=8 * dip - 3, y=6 * sway),
-            "mixamorigLeftArm": q(y=-38 - 20 * sway, z=-14),
-            "mixamorigRightArm": q(y=38 - 20 * sway, z=14),
-            "mixamorigLeftForeArm": q(y=-52 - 16 * pump),
-            "mixamorigRightForeArm": q(y=52 - 16 * pump),
+            "mixamorigHips": q(y=lean * 0.6, z=4 * sway),
+            "mixamorigSpine": q(x=3, y=-lean * 0.5),
+            "mixamorigSpine1": q(y=lean * 0.4),
+            "mixamorigNeck": q(x=4),
+            "mixamorigHead": q(x=5, y=-9 + 3 * sway),
+            "mixamorigLeftArm": q(y=16, z=-74),
+            "mixamorigRightArm": q(y=-16, z=74),
+            "mixamorigLeftForeArm": q(z=-22, y=-10),
+            "mixamorigRightForeArm": q(z=22, y=10),
         }
-        for side in ("Left", "Right"):
-            pose[f"mixamorig{side}UpLeg"] = q(x=-knee, y=-6 * sway)
-            pose[f"mixamorig{side}Leg"] = q(x=2 * knee)
-            pose[f"mixamorig{side}Foot"] = q(x=-knee)
+        # the free leg bends a little while the weight is on the other one
+        for side, load in (("Left", max(0, -sway)), ("Right", max(0, sway))):
+            k = 4 + 16 * load
+            pose[f"mixamorig{side}UpLeg"] = q(x=-k, y=-lean * 0.6)
+            pose[f"mixamorig{side}Leg"] = q(x=2 * k)
+            pose[f"mixamorig{side}Foot"] = q(x=-k)
         for name in rot:
             rot[name].append(pose.get(name, Quaternion()))
-        drop = 0.9 * (1 - math.cos(math.radians(knee)))      # keeps the feet on the floor
-        hips.append((0.05 * sway, 0.0, 1.0 - drop))
+        hips.append((0.045 * sway, 0.0, 0.992 - 0.008 * (1 - lift)))
     return times, rot, hips
 
 

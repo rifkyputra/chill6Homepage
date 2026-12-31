@@ -853,7 +853,8 @@ def main():
 
     bpy.ops.wm.save_as_mainfile(filepath=f"{OUT}/island.blend")
     bpy.ops.export_scene.gltf(filepath=f"{OUT}/island.glb", export_format="GLB", export_apply=True,
-                              export_extras=True, export_yup=True, export_vertex_color="ACTIVE")
+                              export_extras=True, export_yup=True, export_vertex_color="ACTIVE",
+                              export_normals=False)  # every material is unlit, so normals are dead weight
     sp = bpy.data.objects["spawn"].matrix_world
     yaw = sp.to_euler().z
     with open(f"{OUT}/spawn.json", "w") as fh:  # worldkit config `spawn`, three.js (Y up) coordinates
