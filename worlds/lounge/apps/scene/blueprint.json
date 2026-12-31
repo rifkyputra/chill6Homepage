@@ -10,6 +10,10 @@
     "skyNight": { "type": "texture", "path": "textures/sky_night.png" },
     "avatarCowok": { "type": "avatar", "path": "../../models/avatars/cowok.vrm" },
     "avatarCewek": { "type": "avatar", "path": "../../models/avatars/cewek.vrm" },
-    "sit": { "type": "emote", "path": "emotes/sit.glb" }
+    "sit": { "type": "emote", "path": "emotes/sit.glb" },
+    "dance": { "type": "emote", "path": "emotes/dance.glb" },
+    "music": { "type": "audio", "path": "audio/party.mp3" },
+    "boom": { "type": "audio", "path": "audio/boom.mp3" },
+    "horn": { "type": "audio", "path": "audio/horn.mp3" }
   }
 }

@@ -61,3 +61,24 @@ Acceptance 7 holds: idle RSS is under 300 MB, and service memory stays far under
 Memory rises in steps when clients first load (+24 MB for the 5 bots; +14 MB when one more visitor loaded at 19:58)
 and V8 does not hand it back after they leave. That is not a leak, but worth watching across a few days.
 worldkit's own node client (`agent.mjs`) could not be used: its bundle needs browser globals and a viewport.
+
+## New Year 2027 party island (2026-12-31)
+
+`island.glb`: 110,760 visual tris (budget 115k), 19,400 collider tris, 5.0 MB (budget 6 MB); audio 1.06 MB; `.hyp` 7.0 MB.
+Existing objects: none moved; `tree_16`, `flowers_119` and `flowers_126` were cleared for the dock path.
+
+Local worldkit `main` @ ebb7307, headless Chromium, real key presses (camera aimed by script):
+- Spawn to boat on foot, "Naik ke Pesta 2027", arrival, "Pulang ke Lounge" back to the main dock.
+- Two players at the party: same countdown (to the second), the dance emote is seen by the other player, bench seats.
+- Sitting right after dancing gives the "Joget" action back afterwards. The stage and floor can be walked onto.
+- `?nye=`: last-ten-seconds countdown, greeting, finale and confetti. 60 fps before, 59 fps in the finale
+  (Intel Iris Xe, 1100x620, two pages open).
+- The finale is visible from the main dock (390x780 viewport, `?jam=23`).
+- Music plays only at the party. Both boundaries hold: the party ring at 48 m, and the main ring at 88 m,
+  which players could walk through before this release.
+- Main island: benches 1 and 4, swing, mirror and journal door still work.
+Not tested: a real phone, more than two players at the party, how the music sounds on speakers.
+
+`qa_check --profile game --no-uv` on the party meshes: no degenerate or non-manifold geometry. Accepted results: inward
+normals (outline shells, by design), coplanar faces between same-coloured digit bars on the sail and gate balloons,
+small detached parts (coconuts, one speaker light) and the hanging disco ball, unapplied palm scale (instances).

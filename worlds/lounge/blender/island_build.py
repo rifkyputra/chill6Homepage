@@ -19,10 +19,12 @@ import random
 import os
 import bpy
 import bmesh
+from types import SimpleNamespace
 from mathutils import Vector, Matrix, noise
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lounge_colors import screen  # noqa: E402
+import party_build  # noqa: E402
 
 OUT = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "/tmp"
 random.seed(6)
@@ -41,7 +43,8 @@ C = {
     "flower_p": (1.0, 0.55, 0.75), "flower_y": (1.0, 0.88, 0.30), "flower_w": (1.0, 1.0, 1.0),
     "glow": (1.0, 0.86, 0.50), "mirror": (0.70, 0.90, 1.00),
 }
-GLOW = {"glow", "mirror"}
+C.update(party_build.PALETTE)
+GLOW = {"glow", "mirror"} | party_build.GLOWS
 LIGHT = Vector((-0.45, 0.55, 0.70)).normalized()
 BANDS = [(0.40, 1.0), (-0.05, 0.84), (-2.0, 0.66)]
 SHADOW_TINT = Vector((0.82, 0.86, 1.0))
@@ -146,9 +149,16 @@ PATHS = [
 ]
 
 
-def dist_to_paths(x, y):
+# boat dock for the party island; kept out of PATHS so the scatter below draws the same island as before
+DOCK_SHORE = shore_point(PLAZA, (28.0, -60.0))
+_d = math.hypot(DOCK_SHORE[0] - PLAZA[0], DOCK_SHORE[1] - PLAZA[1])
+DOCK_DIR = ((DOCK_SHORE[0] - PLAZA[0]) / _d, (DOCK_SHORE[1] - PLAZA[1]) / _d)
+DOCK_PATH = [PLAZA, DOCK_SHORE]
+
+
+def dist_to_paths(x, y, paths=None):
     best = 1e9
-    for pl in PATHS:
+    for pl in paths or PATHS:
         for (ax, ay), (bx, by) in zip(pl, pl[1:]):
             vx, vy = bx - ax, by - ay
             L = vx * vx + vy * vy
@@ -470,7 +480,7 @@ def build_terrain(blobs):
             return "sand"
         if slope > 34:
             return "cliff"
-        if dist_to_paths(cx, cy) < 1.3:
+        if dist_to_paths(cx, cy) < 1.3 or dist_to_paths(cx, cy, [DOCK_PATH]) < 1.3:
             return "path"
         n = noise.noise(Vector((cx / 7, cy / 7, 5.0)))
         if math.hypot(cx - POND[0], cy - POND[1]) < POND_R * 2.6 and n > -0.1:
@@ -742,6 +752,14 @@ def main():
                 lamp_n += 1
                 props.append(place(meshes["lamp"], f"Lamp_{lamp_n}", x, y, parent=root))
 
+    # lamps along the dock path (added to `props` after the scatter, which must not see them)
+    dock_lamps = []
+    for k, t in enumerate((0.3, 0.55, 0.8)):
+        side = 1.9 if k % 2 else -1.9
+        x = PLAZA[0] + (DOCK_SHORE[0] - PLAZA[0]) * t - DOCK_DIR[1] * side
+        y = PLAZA[1] + (DOCK_SHORE[1] - PLAZA[1]) * t + DOCK_DIR[0] * side
+        dock_lamps.append(place(meshes["lamp"], f"DockLamp_{k + 1}", x, y, parent=root))
+
     # scatter vegetation (Poisson-ish, filtered)
     taken = [(o.location.x, o.location.y, 3.0) for o in props] + [(PLAZA[0], PLAZA[1], 7.0), (SHELF[0], SHELF[1], 8.0),
                                                                    (POND[0], POND[1], POND_R + 1.0), (lx, ly, 4.0)]
@@ -755,7 +773,7 @@ def main():
         dz = max(abs(height(x + 0.7, y) - height(x - 0.7, y)), abs(height(x, y + 0.7) - height(x, y - 0.7))) / 1.4
         return math.degrees(math.atan(dz)) < lim
 
-    counts = {}
+    counts, cleared = {}, []
 
     def scatter(kind, n, r, hmin, hmax, rmin, slope=28, smin=0.85, smax=1.2, region=None):
         placed = 0
@@ -772,7 +790,13 @@ def main():
             if not (hmin <= z <= hmax) or not free(x, y, rmin) or not slope_ok(x, y, slope):
                 continue
             s = random.uniform(smin, smax)
-            ob = place(meshes[kind], f"{kind}_{counts.get(kind, 0) + placed}", x, y, rz=random.uniform(0, 2 * math.pi), s=s, parent=root)
+            rz = random.uniform(0, 2 * math.pi)
+            if dist_to_paths(x, y, [DOCK_PATH]) < 1.6 + r / 2 or math.hypot(x - DOCK_SHORE[0], y - DOCK_SHORE[1]) < 5:
+                taken.append((x, y, rmin))  # drawn, but not planted on the dock path
+                cleared.append(f"{kind}_{counts.get(kind, 0) + placed}")
+                placed += 1
+                continue
+            ob = place(meshes[kind], f"{kind}_{counts.get(kind, 0) + placed}", x, y, rz=rz, s=s, parent=root)
             props.append(ob)
             taken.append((x, y, rmin))
             if kind in ("sakura", "tree", "pine"):
@@ -791,11 +815,16 @@ def main():
     scatter("flowers", 90, 0.5, 0.8, 4.0, 0.45, region=(POND[0], POND[1], 16))
     scatter("flowers", 50, 0.5, 0.8, 4.0, 0.45, smin=0.9, smax=1.1)
 
+    props += dock_lamps
+    party_props, party_anchors = party_build.build(SimpleNamespace(**globals()), root, (toon, glow, outline), DOCK_SHORE, DOCK_DIR)
+    props += party_props
+    anchors += party_anchors
+
     # terrain + water (built after placement so shadows include everything)
     terrain = link(bpy.data.objects.new("Terrain", build_terrain(blobs)), root)
     for m in (toon, glow, outline):
         terrain.data.materials.append(m)
-    sea = link(bpy.data.objects.new("Sea", water_disc("Sea", (10, -5), 420, 0.0, "sea", seg=64)), root)
+    sea = link(bpy.data.objects.new("Sea", water_disc("Sea", (55, -110), 540, 0.0, "sea", seg=64)), root)
     pond = link(bpy.data.objects.new("Pond", water_disc("Pond", POND, POND_R * 1.05, POND_LEVEL, "pond", seg=32)), root)
     for ob in (sea, pond):
         ob.data.materials.append(toon)
@@ -806,6 +835,7 @@ def main():
     ring = bmesh.new()
     bmesh.ops.create_cone(ring, cap_ends=False, segments=48, radius1=88, radius2=88, depth=8)
     bmesh.ops.translate(ring, verts=ring.verts, vec=(10, -5, 2))
+    bmesh.ops.reverse_faces(ring, faces=ring.faces)  # collision is one-sided: face the players
     ring_me = bpy.data.meshes.new("Boundary")
     ring.to_mesh(ring_me)
     ring.free()
@@ -840,7 +870,7 @@ def main():
                    if o.type == "MESH" and o.get("node") == "collider")
     print("SUMMARY " + json.dumps({
         "visual_tris": tris, "collider_tris": col_tris, "objects": len(bpy.context.scene.objects),
-        "lamps": lamp_n, "scatter": counts, "bridges": [[list(map(lambda v: round(v, 1), a)), list(map(lambda v: round(v, 1), b))] for a, b in BRIDGES],
+        "lamps": lamp_n, "scatter": counts, "cleared_for_dock": cleared, "bridges": [[list(map(lambda v: round(v, 1), a)), list(map(lambda v: round(v, 1), b))] for a, b in BRIDGES],
         "anchors": [a.name for a in anchors],
     }))
 

@@ -1,6 +1,6 @@
-"""Build the Lounge sit emote: apps/scene/emotes/sit.glb.
+"""Build the Lounge emotes: apps/scene/emotes/{sit,dance}.glb.
 
-Run: blender --background --factory-startup --python emote_build.py -- <out.glb>
+Run: blender --background --factory-startup --python emote_build.py -- <out.glb> [sit|dance]
 
 worldkit retargets an emote GLB by node name (mixamorig*) and compensates each node's rest world
 rotation (src/core/extras/createEmoteFactory.js). This rig is a tree of empties with identity rest
@@ -11,6 +11,9 @@ worldkit adds -0.05 to Y and scales by the avatar's root-to-hips height.
 
 The pose sits on an anchor placed at the seat's top surface: hips a little above and behind it,
 thighs forward, shins down, hands on the thighs. Spine and head breathe on a 4 s loop.
+
+The dance is a 2 s, four-beat loop at 120 BPM (the party music): knees bounce on every beat, hips and
+chest sway over two beats, and the raised arms pump in turn.
 """
 import json
 import math
@@ -20,7 +23,9 @@ import sys
 import bpy
 from mathutils import Euler, Quaternion
 
-OUT = sys.argv[sys.argv.index("--") + 1]
+ARGS = sys.argv[sys.argv.index("--") + 1:]
+OUT = ARGS[0]
+CLIP = ARGS[1] if len(ARGS) > 1 else "sit"
 FPS, LOOP = 30, 120  # 4 s
 
 # name, parent, rest offset (root-to-hips units)
@@ -70,13 +75,56 @@ POSE = {
 BREATH = {"mixamorigSpine1": q(x=-2.0), "mixamorigNeck": q(x=-1.5)}
 
 
+def sit_keys():
+    """(times, {bone: [quaternion per key]}, [hips position per key])"""
+    rot = {}
+    for name, _, _ in BONES:
+        base = POSE.get(name, Quaternion())
+        mid = base @ BREATH[name] if name in BREATH else base
+        rot[name] = [base, mid, base]
+    x, y, z = HIPS
+    return [0.0, LOOP / FPS / 2, LOOP / FPS], rot, [(x, y, z), (x, y, z + 0.004), (x, y, z)]
+
+
+def dance_keys():
+    keys, dur = 32, 2.0
+    times, rot, hips = [], {name: [] for name, _, _ in BONES}, []
+    for i in range(keys + 1):
+        beat = 4 * i / keys
+        dip = 0.5 + 0.5 * math.cos(2 * math.pi * beat)      # 1 on the beat: knees bent
+        sway = math.sin(math.pi * beat)                      # left, right over two beats
+        pump = math.sin(2 * math.pi * beat)
+        knee = 14 + 24 * dip
+        times.append(dur * i / keys)
+        pose = {
+            "mixamorigHips": q(y=6 * sway, z=10 * sway),
+            "mixamorigSpine": q(x=4 * dip, y=-5 * sway),
+            "mixamorigSpine1": q(y=-6 * sway, z=-8 * sway),
+            "mixamorigNeck": q(y=5 * sway),
+            "mixamorigHead": q(x=8 * dip - 3, y=6 * sway),
+            "mixamorigLeftArm": q(y=-38 - 20 * sway, z=-14),
+            "mixamorigRightArm": q(y=38 - 20 * sway, z=14),
+            "mixamorigLeftForeArm": q(y=-52 - 16 * pump),
+            "mixamorigRightForeArm": q(y=52 - 16 * pump),
+        }
+        for side in ("Left", "Right"):
+            pose[f"mixamorig{side}UpLeg"] = q(x=-knee, y=-6 * sway)
+            pose[f"mixamorig{side}Leg"] = q(x=2 * knee)
+            pose[f"mixamorig{side}Foot"] = q(x=-knee)
+        for name in rot:
+            rot[name].append(pose.get(name, Quaternion()))
+        drop = 0.9 * (1 - math.cos(math.radians(knee)))      # keeps the feet on the floor
+        hips.append((0.05 * sway, 0.0, 1.0 - drop))
+    return times, rot, hips
+
+
 def gl_q(r):
     """Blender Z-up quaternion -> glTF Y-up xyzw (the exporter's axis conversion)."""
     return [r.x, r.z, -r.y, r.w]
 
 
 def add_clip(path):
-    """Append one animation 'sit' with a rotation channel per bone and the hips translation.
+    """Append one animation (CLIP) with a rotation channel per bone and the hips translation.
 
     Blender's exporter splits object actions into one animation per object and drops constant
     channels, while worldkit reads only glb.animations[0], so the clip is written here.
@@ -109,20 +157,17 @@ def add_clip(path):
         gltf["accessors"].append(acc)
         return len(gltf["accessors"]) - 1
 
-    times = [0.0, LOOP / FPS / 2, LOOP / FPS]
+    times, rot, hips = {"sit": sit_keys, "dance": dance_keys}[CLIP]()
     t_acc = accessor(times, "SCALAR", 1, minmax=True)
     samplers, channels = [], []
     for name, _, _ in BONES:
-        base = POSE.get(name, Quaternion())
-        mid = base @ BREATH[name] if name in BREATH else base
-        vals = gl_q(base) + gl_q(mid) + gl_q(base)
+        vals = [c for r in rot[name] for c in gl_q(r)]
         samplers.append({"input": t_acc, "output": accessor(vals, "VEC4", 4), "interpolation": "LINEAR"})
         channels.append({"sampler": len(samplers) - 1, "target": {"node": node[name], "path": "rotation"}})
-    x, y, z = HIPS
-    pos = [x, z, -y, x, z + 0.004, -y, x, z, -y]
+    pos = [c for x, y, z in hips for c in (x, z, -y)]
     samplers.append({"input": t_acc, "output": accessor(pos, "VEC3", 3), "interpolation": "LINEAR"})
     channels.append({"sampler": len(samplers) - 1, "target": {"node": node["mixamorigHips"], "path": "translation"}})
-    gltf["animations"] = [{"name": "sit", "samplers": samplers, "channels": channels}]
+    gltf["animations"] = [{"name": CLIP, "samplers": samplers, "channels": channels}]
     gltf["buffers"][0]["byteLength"] = len(blob)
 
     js = json.dumps(gltf, separators=(",", ":")).encode()
